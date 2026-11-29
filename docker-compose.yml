@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: continuum
+      POSTGRES_PASSWORD: continuum_demo_local
+      POSTGRES_DB: continuum_demo
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - continuum_pg_data:/var/lib/postgresql/data
+      - ./infra/postgres/init-test-db.sql:/docker-entrypoint-initdb.d/01-init-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U continuum -d continuum_demo"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  continuum_pg_data:

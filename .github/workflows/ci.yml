@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (lint, mypy, migrations, pytest + Postgres 16)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: continuum
+          POSTGRES_PASSWORD: continuum_ci_password
+          POSTGRES_DB: continuum_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U continuum -d continuum_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    defaults:
+      run:
+        working-directory: apps/api
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install Python 3.12 and dependencies
+        run: uv sync --locked
+
+      - name: Lint (ruff)
+        run: uv run --locked ruff check app alembic tests
+
+      - name: Typecheck (mypy)
+        run: uv run --locked mypy app
+
+      - name: Apply Alembic migrations
+        env:
+          DATABASE_URL: postgresql+pg8000://continuum:continuum_ci_password@127.0.0.1:5432/continuum_test
+        run: uv run --locked alembic upgrade head
+
+      - name: Run full pytest suite (unit + PostgreSQL integration & concurrency)
+        env:
+          TEST_DATABASE_URL: postgresql+pg8000://continuum:continuum_ci_password@127.0.0.1:5432/continuum_test
+          LLM_PROVIDER: fixture
+        run: uv run --locked pytest -q
+
+  frontend:
+    name: Frontend (tests, typecheck, production build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.18"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies (respecting .npmrc omit=optional)
+        run: npm ci
+
+      - name: Verify no LGPL Sharp package installed
+        run: |
+          if [ -d "node_modules/@img" ]; then
+            echo "Optional @img packages must not be installed"
+            exit 1
+          fi
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Production build
+        run: npm run build
+
+  docker-build:
+    name: Docker images build check
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build API image
+        run: docker build -f apps/api/Dockerfile apps/api
+
+      - name: Build Web image
+        run: docker build -f apps/web/Dockerfile --build-arg CONTINUUM_API_URL=http://api:8000 apps/web
