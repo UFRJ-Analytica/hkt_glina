@@ -77,13 +77,13 @@ jobs:
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
 
-      - name: Install dependencies (respecting .npmrc omit=optional)
-        run: npm ci
+      - name: Install dependencies (excluding optional LGPL packages)
+        run: npm ci --omit=optional
 
       - name: Verify no LGPL Sharp package installed
         run: |
-          if [ -d "node_modules/@img" ]; then
-            echo "Optional @img packages must not be installed"
+          if ls node_modules/@img/sharp* 2>/dev/null || [ -d "node_modules/sharp" ]; then
+            echo "Optional LGPL sharp packages must not be installed"
             exit 1
           fi
 
