@@ -49,7 +49,7 @@ jobs:
           cat <<'EOF' > ssm-params.json
           {
             "commands": [
-              "set -euo pipefail",
+              "set -eu",
               "cd /opt/continuum",
               "git fetch origin main",
               "git reset --hard origin/main",
