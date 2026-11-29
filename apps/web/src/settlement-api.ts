@@ -4,8 +4,15 @@ import { caseStatusEnum } from './decision-api.ts';
 
 export type SettlementKind = 'PORTABILITY' | 'REDEMPTION';
 
+const quoteBindingSchema = z.object({
+  quote_digest: z.string().regex(/^[0-9a-f]{64}$/),
+  quote_expires_at: z.iso.datetime({ offset: true }),
+});
+
 const quoteSchema = z.object({
   kind: z.enum(['PORTABILITY', 'REDEMPTION']),
+  quote_digest: quoteBindingSchema.shape.quote_digest.nullable(),
+  quote_expires_at: quoteBindingSchema.shape.quote_expires_at.nullable(),
   units: z.number().int().positive(),
   nav_per_unit: z.number().int().positive(),
   holding_days: z.number().int().nonnegative(),
@@ -31,6 +38,9 @@ const ledgerEntrySchema = z.object({
 const receiptSchema = z.object({
   order_id: z.string().min(1),
   case_id: z.string().min(1),
+  decision_id: z.string().min(1).nullable(),
+  quote_digest: quoteBindingSchema.shape.quote_digest.nullable(),
+  quote_expires_at: quoteBindingSchema.shape.quote_expires_at.nullable(),
   plan_version: z.number().int().positive(),
   policy_id: z.string().min(1),
   policy_version: z.string().min(1),
@@ -61,6 +71,7 @@ const reasonSchema = z.object({
 
 const settlementOverviewSchema = z.object({
   case_id: z.string().min(1),
+  decision_id: z.string().min(1).nullable(),
   plan_version: z.number().int().positive(),
   case_status: caseStatusEnum,
   policy_id: z.string().min(1),
@@ -126,7 +137,7 @@ export async function getBeneficiarySettlement(signal?: AbortSignal) {
 }
 
 export async function executeBeneficiarySettlement(
-  payload: { kind: SettlementKind; destination_label: string },
+  payload: { kind: SettlementKind; destination_label: string } & z.infer<typeof quoteBindingSchema>,
   requestKey: string,
 ) {
   return read(

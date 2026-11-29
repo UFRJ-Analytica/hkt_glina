@@ -26,6 +26,11 @@ def client() -> Iterator[TestClient]:
 def test_private_invitation_opens_a_single_versioned_case(client: TestClient) -> None:
     assert client.get(EVENT).status_code == 401
     plan = start(client)
+    activation_command, activation_key = command(plan), headers()
+    activated = activate(client, activation_command, activation_key)
+    assert activated.status_code == 200
+    assert activate(client, activation_command, activation_key).json() == activated.json()
+    plan = activated.json()
     assert client.get(EVENT).status_code == 404
     event = {"expected_plan_id": plan["plan_id"], "expected_revision": plan["revision"]}
     key = headers()
@@ -40,7 +45,7 @@ def test_private_invitation_opens_a_single_versioned_case(client: TestClient) ->
     assert len(token) == 43
     assert view == {
         "case_id": view["case_id"],
-        "plan_version": 2,
+        "plan_version": 3,
         "status": "REPORTED",
         "invitation_status": "PENDING",
     }
@@ -74,6 +79,21 @@ def test_private_invitation_opens_a_single_versioned_case(client: TestClient) ->
         assert reused.status_code == unknown.status_code == 404
         assert reused.json()["code"] == unknown.json()["code"] == "INVITATION_UNAVAILABLE"
     assert client.get(EVENT).json() == {**view, "invitation_status": "REDEEMED"}
+
+    analyst = f"{BASE}/demo/analyst"
+    assert client.post(f"{analyst}/session", headers=DEMO, json={}).status_code == 201
+    audit_response = client.get(f"{analyst}/cases/{view['case_id']}")
+    assert audit_response.status_code == 200
+    trail = list(reversed(audit_response.json()["audit_events"]))
+    assert [(item["action"], item["actor_role"], item["policy_version"]) for item in trail] == [
+        ("PLAN_VERSION_ACTIVATED", "HOLDER", "NOT_APPLICABLE"),
+        ("SUCCESSION_EVENT_REPORTED", "HOLDER", "A-SUCCESSION@1.0.0"),
+        ("INVITATION_REDEEMED", "BENEFICIARY", "A-SUCCESSION@1.0.0"),
+    ]
+    assert (trail[0]["previous_state"], trail[0]["new_state"]) == (
+        "PLAN_VERSION_2_ACTIVE", "PLAN_VERSION_3_ACTIVE"
+    )
+    assert token not in str(trail)
 
 
 def test_succession_routes_absent_outside_demo() -> None:

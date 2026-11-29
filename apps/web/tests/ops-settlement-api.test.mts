@@ -4,6 +4,11 @@ import { ApiError } from '../src/api.ts';
 import { getOpsOverview } from '../src/ops-api.ts';
 import { executeBeneficiarySettlement } from '../src/settlement-api.ts';
 
+const reviewedQuote = {
+  quote_digest: 'a'.repeat(64),
+  quote_expires_at: '2026-11-29T20:10:00Z',
+};
+
 test('filtra visão operacional por organização e distingue fallback técnico de pendência de negócio', async t => {
   const fetch = t.mock.method(globalThis, 'fetch', async () =>
     Response.json({
@@ -52,6 +57,8 @@ test('exige settlement_mode=SIMULATED_LEDGER e on_chain=false na liquidação si
     Response.json({
       order_id: 'ord-1',
       case_id: 'case-1',
+      decision_id: 'dec-1',
+      ...reviewedQuote,
       plan_version: 2,
       policy_id: 'A-SUCCESSION',
       policy_version: '1.0.0',
@@ -75,15 +82,20 @@ test('exige settlement_mode=SIMULATED_LEDGER e on_chain=false na liquidação si
   );
 
   const receipt = await executeBeneficiarySettlement(
-    { kind: 'REDEMPTION', destination_label: 'Conta demo Pedro' },
+    { kind: 'REDEMPTION', destination_label: 'Conta demo Pedro', ...reviewedQuote },
     'idem-1',
   );
   assert.equal(receipt.settlement_mode, 'SIMULATED_LEDGER');
   assert.equal(receipt.on_chain, false);
   assert.equal(receipt.net_amount, 3920);
+  assert.equal(receipt.decision_id, 'dec-1');
+  assert.equal(receipt.quote_digest, reviewedQuote.quote_digest);
   const [path, init] = fetch.mock.calls[0].arguments;
   assert.equal(path, '/api/v1/demo/beneficiary/settlement');
   assert.equal(new Headers(init?.headers).get('Idempotency-Key'), 'idem-1');
+  assert.deepEqual(JSON.parse(String(init?.body)), {
+    kind: 'REDEMPTION', destination_label: 'Conta demo Pedro', ...reviewedQuote,
+  });
 });
 
 test('traduz bloqueio de caso não autorizado (409) e execução dupla (409)', async t => {
@@ -92,7 +104,7 @@ test('traduz bloqueio de caso não autorizado (409) e execução dupla (409)', a
   );
   await assert.rejects(
     executeBeneficiarySettlement(
-      { kind: 'PORTABILITY', destination_label: 'Conta demo' },
+      { kind: 'PORTABILITY', destination_label: 'Conta demo', ...reviewedQuote },
       'k-1',
     ),
     (error: unknown) =>
@@ -104,7 +116,7 @@ test('traduz bloqueio de caso não autorizado (409) e execução dupla (409)', a
   );
   await assert.rejects(
     executeBeneficiarySettlement(
-      { kind: 'PORTABILITY', destination_label: 'Conta demo' },
+      { kind: 'PORTABILITY', destination_label: 'Conta demo', ...reviewedQuote },
       'k-2',
     ),
     (error: unknown) =>

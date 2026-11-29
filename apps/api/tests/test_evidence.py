@@ -282,6 +282,100 @@ def _confirmed_fields_for(evidence: dict) -> list[dict]:
     ]
 
 
+def test_public_extraction_never_forwards_uploaded_content(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app import extraction
+
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-placeholder")
+    calls: list[object] = []
+
+    def provider(**kwargs: object) -> dict[str, object]:
+        calls.append(kwargs)
+        return {}
+
+    monkeypatch.setattr(extraction, "call_anthropic_json", provider)
+    plan = start(client)
+    reported = client.post(
+        EVENT,
+        headers=headers(),
+        json={"expected_plan_id": plan["plan_id"], "expected_revision": plan["revision"]},
+    )
+    assert reported.status_code == 201
+    case_id = reported.json()["case_id"]
+    assert client.post(f"{ANALYST}/session", headers=DEMO, json={}).status_code == 201
+    case_url = f"{ANALYST}/cases/{case_id}"
+    sentinel = "SENTINELA_LIVRE_NAO_ENVIAR"
+    submitted = client.post(
+        f"{case_url}/evidences", headers=DEMO, json={"title": "Complemento", "raw_content": sentinel}
+    )
+    assert submitted.status_code == 201
+    response = client.post(f"{ANALYST}/evidences/{submitted.json()['id']}/extract", headers=DEMO)
+    assert response.status_code == 200
+    assert not calls
+    document = response.json()
+    assert document["extraction_status"] == "MANUAL_FALLBACK"
+    assert document["review_status"] == "PENDING"
+    assert document["raw_content"] == sentinel
+    assert sentinel not in str(document["recent_telemetry"])
+    assert sentinel not in str(client.get(case_url).json()["audit_events"])
+
+    built_in = next(
+        item for item in client.get(case_url).json()["evidences"]
+        if item["document_type"] == "EVENT_NOTICE"
+    )
+    response = client.post(f"{ANALYST}/evidences/{built_in['id']}/extract", headers=DEMO)
+    assert response.status_code == 200
+    assert response.json()["extraction_payload"]["provider_mode"] == "FIXTURE"
+    assert not calls
+
+
+def test_evidence_audit_uses_the_case_policy(client: TestClient) -> None:
+    from uuid import UUID
+
+    from sqlalchemy import update
+
+    from app.db import DemoSuccessionCase, connect
+
+    plan = start(client)
+    reported = client.post(
+        EVENT,
+        headers=headers(),
+        json={"expected_plan_id": plan["plan_id"], "expected_revision": plan["revision"]},
+    )
+    assert reported.status_code == 201
+    case_id = reported.json()["case_id"]
+    # Configure only this test's case; do not mutate the shared showcase B fixture.
+    engine = connect(os.environ["TEST_DATABASE_URL"])
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                update(DemoSuccessionCase)
+                .where(DemoSuccessionCase.id == UUID(case_id))
+                .values(policy_id="B-SUCCESSION", policy_version="1.0.0")
+            )
+    finally:
+        engine.dispose()
+    assert client.post(f"{ANALYST}/session", headers=DEMO, json={}).status_code == 201
+    case_url = f"{ANALYST}/cases/{case_id}"
+    submitted = client.post(
+        f"{case_url}/evidences",
+        headers=DEMO,
+        json={"title": "Complemento", "raw_content": "Apenas texto fictício para revisão."},
+    )
+    assert submitted.status_code == 201
+    extracted = client.post(
+        f"{ANALYST}/evidences/{submitted.json()['id']}/extract", headers=DEMO
+    )
+    assert extracted.status_code == 200
+    audit_event = next(
+        item for item in client.get(case_url).json()["audit_events"]
+        if item["correlation_id"] == extracted.json()["recent_telemetry"][0]["correlation_id"]
+    )
+    assert audit_event["policy_version"] == "B-SUCCESSION@1.0.0"
+
+
 def test_evidence_review_segregation_fallback_and_beneficiary_unlock(client: TestClient) -> None:
     # 1. Holder updates plan to 70/30 so we verify Pedro receives the frozen v3 share (30% / 300).
     initial = start(client)

@@ -18,7 +18,7 @@ from app.db import (
     DemoSession,
     DemoSuccessionCase,
 )
-from app.evidence import POLICY_VERSION, load_analyst_session
+from app.evidence import case_policy_tag, load_analyst_session
 from app.plans import PlanError, digest, session_plan
 from app.policies import CaseStatus, parse_case_status
 
@@ -583,7 +583,7 @@ def submit_guardian_confirmation(
             action="GUARDIAN_CONFIRMED",
             previous_state=f"QUORUM_{previous_count}_OF_{len(active_person_ids)}",
             new_state=f"QUORUM_{new_count}_OF_{len(active_person_ids)}",
-            policy_version=POLICY_VERSION,
+            policy_version=case_policy_tag(case),
             correlation_id=correlation_id,
             created_at=timestamp,
         )
@@ -601,7 +601,7 @@ def submit_guardian_confirmation(
                 action="GUARDIAN_QUORUM_REACHED",
                 previous_state="QUORUM_PENDING",
                 new_state="QUORUM_REACHED_NOT_AUTHORIZED",
-                policy_version=POLICY_VERSION,
+                policy_version=case_policy_tag(case),
                 correlation_id=correlation_id,
                 created_at=timestamp,
             )
@@ -716,7 +716,7 @@ def replace_case_guardian(
             action="GUARDIAN_REPLACED",
             previous_state=f"GUARDIAN_REV_{previous_revision}",
             new_state=f"GUARDIAN_REV_{next_revision}",
-            policy_version=POLICY_VERSION,
+            policy_version=case_policy_tag(case),
             correlation_id=str(uuid4()),
             created_at=timestamp,
         )

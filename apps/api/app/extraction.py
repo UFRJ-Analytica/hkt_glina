@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.llm import LLMConfig, LLMProviderError, call_anthropic_json, load_llm_config
+from app.llm import LLMConfig, LLMProviderError, call_anthropic_json
 from app.schemas import Allocation, Plan
 
 DocumentType = Literal[
@@ -99,7 +99,7 @@ class CaseFacts:
 class ExtractionOutcome:
     extraction_status: Literal["EXTRACTED", "MANUAL_FALLBACK"]
     payload: ExtractionPayload
-    provider: Literal["ANTHROPIC", "FIXTURE", "SIMULATED_FAILURE"]
+    provider: Literal["ANTHROPIC", "FIXTURE", "MANUAL", "SIMULATED_FAILURE"]
     outcome: Literal["SUCCEEDED", "FALLBACK_MANUAL"]
     failure_type: str | None
     fallback_used: bool
@@ -520,6 +520,17 @@ def run_extraction(
     def elapsed_ms() -> int:
         return max(0, int((time.perf_counter() - started) * 1000))
 
+    if document_type == "COMPLEMENTARY_PROOF":
+        return ExtractionOutcome(
+            extraction_status="MANUAL_FALLBACK",
+            payload=_fallback_payload(document_type, "MANUAL_REVIEW_ONLY"),
+            provider="MANUAL",
+            outcome="FALLBACK_MANUAL",
+            failure_type="MANUAL_REVIEW_ONLY",
+            fallback_used=True,
+            duration_ms=elapsed_ms(),
+        )
+
     if simulate_failure is not None:
         if simulate_failure == "PROVIDER_TIMEOUT":
             return ExtractionOutcome(
@@ -550,10 +561,10 @@ def run_extraction(
                 duration_ms=elapsed_ms(),
             )
 
-    config = llm_config if llm_config is not None else load_llm_config()
-    if config.provider == "anthropic":
+    # Only controlled callers may opt in; demo routes never pass provider config.
+    if llm_config is not None and llm_config.provider == "anthropic":
         try:
-            candidate = _build_anthropic_candidate(document_type, raw_content, config)
+            candidate = _build_anthropic_candidate(document_type, raw_content, llm_config)
             payload = validate_candidate_extraction(
                 raw_content, document_type, candidate, case_facts
             )

@@ -1,0 +1,57 @@
+.console {
+  width: min(100% - 2rem, 74rem);
+  --console-gap: 1rem;
+  --console-rule: color-mix(in srgb, var(--accent) 22%, var(--line));
+  overflow-wrap: anywhere;
+}
+
+.console h1 { font-size: clamp(2rem, 4.5vw, 3.3rem); }
+.console :global(.lead) { margin-top: .65rem; max-width: 56ch; }
+.caseDesk, .opsToolbar { margin-block: 1.5rem 1rem; }
+.caseDesk { display: grid; gap: var(--console-gap); align-items: stretch; }
+.queue, .caseStatus { display: grid; gap: .65rem; align-content: start; }
+.caseStatus { background: color-mix(in srgb, var(--surface) 68%, var(--tint)); border-color: var(--console-rule); }
+.caseStatus h2 { font-size: clamp(1.25rem, 3vw, 1.75rem); }
+.caseBadge { margin-block: .1rem; }
+.caseList { margin-top: 0; max-height: 13rem; overflow: auto; padding: .25rem; flex-wrap: nowrap; }
+.caseList > button { flex: 0 0 min(85%, 15rem); min-width: 0; }
+.caseList > button:hover { border-color: var(--accent); }
+.demoAction { justify-self: start; }
+.count { display: inline-block; min-width: 1.5rem; text-align: center; padding: .08rem .36rem; border-radius: 1rem; background: var(--tint); color: var(--accent-dark); font-size: .76rem; font-variant-numeric: tabular-nums; vertical-align: middle; }
+.nextAction { border-inline-start: 3px solid var(--accent); background: var(--surface); padding: .7rem .9rem; margin-block: .35rem; border-radius: .25rem .6rem .6rem .25rem; }
+.nextAction p { margin-top: .2rem; font-size: .92rem; }
+.views { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.disclosure { border-top: 1px solid var(--console-rule); padding-top: .55rem; }
+.disclosure summary, .disclosurePanel summary { cursor: pointer; color: var(--accent-dark); font-weight: 700; }
+.disclosure summary { font-size: .83rem; }
+.disclosure[open] > summary, .disclosurePanel[open] > summary { margin-bottom: .55rem; }
+.disclosurePanel { padding-block: .95rem; min-width: 0; }
+.disclosurePanel > p + p { margin-top: .45rem; }
+.opsToolbar { display: flex; align-items: end; flex-wrap: wrap; gap: .65rem .85rem; padding-block: .8rem; }
+.opsToolbar label { margin: 0 0 .3rem; }
+.opsToolbar > div { flex: 0 1 18rem; min-width: 0; }
+.opsToolbar > p { align-self: center; }
+.filters { display: flex; flex-wrap: wrap; gap: .45rem; margin-block: .85rem; }
+.filterActive { border-color: var(--accent); background: var(--tint); }
+.exceptionList li { align-items: start; }
+.exceptionList li > div { flex: 1 1 28rem; min-width: 0; gap: .35rem; }
+.exceptionList li.technicalRow { border-inline-start: .25rem solid #8a571b; }
+.exceptionMeta { display: flex; align-items: center; gap: .4rem .7rem; flex-wrap: wrap; }
+.exceptionAction { font-size: .85rem; }
+.tableScroll { overflow-x: auto; }
+.tableScroll table { min-width: 33rem; }
+.gates { margin-block: .45rem 0; }
+.gates strong { overflow-wrap: anywhere; }
+.original { min-width: 0; }
+
+@media (min-width: 49rem) {
+  .console { width: min(100% - 4rem, 74rem); }
+  .caseDesk { grid-template-columns: minmax(17rem, 2fr) minmax(0, 3fr); }
+  .caseList { display: grid; }
+  .original { position: sticky; top: 1rem; }
+}
+
+@media (max-width: 30rem) {
+  .views :global(.doc-tab) { padding: .65rem; }
+  .console :global(.badge) { white-space: normal; }
+}

@@ -2,7 +2,17 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, Uuid, create_engine
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    Uuid,
+    create_engine,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -272,6 +282,7 @@ class DemoCaseDecision(Base):
     reasons: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
     challenge_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    settlement_quote_key: Mapped[UUID] = mapped_column(Uuid, server_default=text("gen_random_uuid()"))
 
 
 class DemoOpsSession(Base):
@@ -307,6 +318,11 @@ class DemoSettlementOrder(Base):
     net_amount: Mapped[int] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(16))
     settlement_mode: Mapped[str] = mapped_column(String(32))
+    decision_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("demo_case_decisions.id", name="fk_settlement_order_decision")
+    )
+    quote_digest: Mapped[str | None] = mapped_column(String(64))
+    quote_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     idempotency_key: Mapped[str] = mapped_column(String(36))
     request_digest: Mapped[str] = mapped_column(String(64))
     receipt_snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB)

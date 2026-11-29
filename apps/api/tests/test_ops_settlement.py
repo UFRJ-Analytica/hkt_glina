@@ -174,12 +174,52 @@ def test_ops_tracks_real_fallback_without_pii_and_settlement_executes_once(
         after_window = t0 + timedelta(seconds=61)
         monkeypatch.setattr(decisions, "now", lambda: after_window)
         monkeypatch.setattr(settlement, "now", lambda: after_window)
+        waiting = pedro.get(SETTLEMENT).json()
+        assert waiting["execution_allowed"] is False
+        assert waiting["decision_id"] is None
+        assert waiting["blocking_reasons"][0]["code"] == "PERSISTED_AUTHORIZATION_REQUIRED"
         assert clara.post(f"{ANALYST}/cases/{case_id}/evaluate", headers=DEMO).json()["decision"]["execution_allowed"] is True
 
         # 6. Concurrent settlement attempts execute ONLY ONCE (T14); replay returns same receipt.
         key_a = headers()
         key_b = headers()
-        payload = {"kind": "REDEMPTION", "destination_label": "Conta destino sintética Pedro"}
+        ready = pedro.get(SETTLEMENT).json()
+        assert ready["execution_allowed"] is True
+        quote = next(item for item in ready["quotes"] if item["kind"] == "REDEMPTION")
+        payload = {
+            "kind": "REDEMPTION",
+            "destination_label": "Conta destino sintética Pedro",
+            "quote_digest": quote["quote_digest"],
+            "quote_expires_at": quote["quote_expires_at"],
+        }
+        for changes in (
+            {"kind": "PORTABILITY"},
+            {"quote_digest": "0" * 64},
+            {"quote_expires_at": (after_window + timedelta(minutes=10)).isoformat()},
+            {"quote_digest": None, "quote_expires_at": None},
+        ):
+            mismatch = pedro.post(SETTLEMENT, headers=headers(), json=payload | changes)
+            assert mismatch.status_code == 409
+            assert mismatch.json()["code"] == "SETTLEMENT_QUOTE_MISMATCH"
+
+        expires_at = datetime.fromisoformat(quote["quote_expires_at"])
+        monkeypatch.setattr(settlement, "now", lambda: expires_at)
+        expired = pedro.post(SETTLEMENT, headers=headers(), json=payload)
+        assert expired.status_code == 409
+        assert expired.json()["code"] == "SETTLEMENT_QUOTE_EXPIRED"
+        before_reevaluation = pedro.get(SETTLEMENT).json()
+        fresh = next(item for item in before_reevaluation["quotes"] if item["kind"] == "REDEMPTION")
+        payload.update(quote_digest=fresh["quote_digest"], quote_expires_at=fresh["quote_expires_at"])
+        monkeypatch.setattr(decisions, "now", lambda: expires_at)
+        assert clara.post(f"{ANALYST}/cases/{case_id}/evaluate", headers=DEMO).status_code == 200
+        stale = pedro.post(SETTLEMENT, headers=headers(), json=payload)
+        assert stale.status_code == 409
+        assert stale.json()["code"] == "SETTLEMENT_QUOTE_MISMATCH"
+        updated = pedro.get(SETTLEMENT).json()
+        assert updated["receipt"] is None
+        assert updated["decision_id"] != ready["decision_id"]
+        fresh = next(item for item in updated["quotes"] if item["kind"] == "REDEMPTION")
+        payload.update(quote_digest=fresh["quote_digest"], quote_expires_at=fresh["quote_expires_at"])
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(
                 pool.map(
@@ -189,6 +229,8 @@ def test_ops_tracks_real_fallback_without_pii_and_settlement_executes_once(
             )
         assert sorted(r.status_code for r in results) == [200, 409]
         accepted = next(r for r in results if r.status_code == 200).json()
+        assert accepted["decision_id"] == updated["decision_id"]
+        assert accepted["quote_digest"] == payload["quote_digest"]
         assert accepted["settlement_mode"] == "SIMULATED_LEDGER"
         assert accepted["on_chain"] is False
         assert accepted["gross_amount"] == 4000
@@ -201,6 +243,8 @@ def test_ops_tracks_real_fallback_without_pii_and_settlement_executes_once(
 
         # Replay with the winning key returns identical receipt without double movement.
         winner_key = key_a if results[0].status_code == 200 else key_b
+        monkeypatch.setattr(settlement, "now", lambda: datetime.fromisoformat(fresh["quote_expires_at"]))
         replay = pedro.post(SETTLEMENT, headers=winner_key, json=payload)
         assert replay.status_code == 200
         assert replay.json() == accepted
+        assert pedro.get(SETTLEMENT).json()["receipt"] == accepted

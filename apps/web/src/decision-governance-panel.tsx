@@ -18,6 +18,7 @@ import type {
   PolicyCatalog,
 } from './decision-api';
 import { ErrorNotice } from './notice';
+import styles from './console-workspace.module.css';
 
 const outcomeLabels: Record<CaseGovernance['decision']['outcome'], string> = {
   PENDING: 'Pendente',
@@ -45,6 +46,7 @@ export default function DecisionGovernancePanel({
   const [resolutionNote, setResolutionNote] = useState('');
   const [revokeReason, setRevokeReason] = useState('');
   const [explanation, setExplanation] = useState<DecisionExplanation | null>(null);
+  const [explainedAt, setExplainedAt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -57,6 +59,7 @@ export default function DecisionGovernancePanel({
     try {
       const result = await explainCaseDecision(governance.case_id);
       setExplanation(result);
+      setExplainedAt(governance.decision.evaluated_at);
     } catch (problem) {
       setError(problem);
     } finally {
@@ -71,6 +74,7 @@ export default function DecisionGovernancePanel({
     setFeedback(null);
     try {
       const next = await action();
+      setExplanation(null);
       onUpdated(next);
       setFeedback(successMessage);
     } catch (problem) {
@@ -90,7 +94,7 @@ export default function DecisionGovernancePanel({
             <p className="eyebrow">
               Família {governance.family_code} · Jurisdições fictícias {governance.structure_jurisdiction}→{governance.beneficiary_jurisdiction} · Política {decision.policy_id} v{decision.policy_version}
             </p>
-            <h2 id="decision-title">Parecer determinístico da política</h2>
+            <h2 id="decision-title">Parecer da política</h2>
           </div>
           <div className="status-row">
             <span className={`badge ${decision.outcome === 'AUTHORIZED' ? 'active' : 'badge-demo'}`}>
@@ -101,17 +105,17 @@ export default function DecisionGovernancePanel({
         </div>
 
         <p className="muted small event-detail">
-          Hash canônico da regra: <code>{decision.policy_digest.slice(0, 16)}…</code> · Regras didáticas fictícias (não representam legislação real de nenhum país).
+          Avaliação determinística das regras fictícias da demonstração.
         </p>
 
-        <div className="kpi-grid">
+        <div className={`kpi-grid ${styles.gates}`}>
           <div className="kpi-card">
             <span className="eyebrow">Evidências</span>
             <strong>{governance.evidences_accepted} / {governance.evidences_required}</strong>
           </div>
           <div className="kpi-card">
             <span className="eyebrow">Guardiões distintos</span>
-            <strong>{governance.distinct_guardians_confirmed} / 3 (mín. {governance.guardian_threshold})</strong>
+            <strong>{governance.distinct_guardians_confirmed} confirmados · mínimo {governance.guardian_threshold}</strong>
           </div>
           <div className="kpi-card">
             <span className="eyebrow">Revisão final analista</span>
@@ -129,7 +133,7 @@ export default function DecisionGovernancePanel({
               {decision.challenge_until
                 ? decision.challenge_remaining_seconds > 0
                   ? `${decision.challenge_remaining_seconds} s restantes`
-                  : 'Encerrada sem disputa'
+                  : 'Prazo encerrado'
                 : 'Não iniciada'}
             </strong>
           </div>
@@ -137,27 +141,29 @@ export default function DecisionGovernancePanel({
 
         {decision.reasons.length > 0 ? (
           <div className={`notice ${decision.outcome === 'BLOCKED' ? 'error' : 'warning-notice'}`} role="status">
-            <strong>Motivos determinísticos ({decision.reasons.length})</strong>
+            <strong>O que o parecer identificou ({decision.reasons.length})</strong>
             <ul className="alert-list">
               {decision.reasons.map(reason => (
                 <li key={reason.code}>
-                  <code>{reason.code}</code> (<code>{reason.rule_path}</code>): {reason.message}
+                  {reason.message}
                 </li>
               ))}
             </ul>
           </div>
-        ) : (
-          <p className="notice success" role="status">
-            Todos os critérios da política {decision.policy_id} v{decision.policy_version} foram satisfeitos e a janela de demonstração foi encerrada sem contestação. <strong>Execução autorizada para simulação (nenhuma cota foi movimentada ainda).</strong>
-          </p>
-        )}
+        ) : decision.execution_allowed ? (
+          <p className="notice success" role="status">Execução autorizada para simulação. Este parecer não registra movimentação de cotas.</p>
+        ) : null}
 
-        <div className="notice info-notice">
-          <strong>Próximos passos</strong>
+        <details className={styles.disclosure}>
+          <summary>Próximos passos e referências da regra</summary>
           <ul className="alert-list">
             {decision.next_steps.map(step => <li key={step}>{step}</li>)}
           </ul>
-        </div>
+          <p className="muted small">Hash da regra: <code>{decision.policy_digest}</code></p>
+          {decision.reasons.length > 0 && <ul className="alert-list">{decision.reasons.map(reason => (
+            <li key={reason.code}><code>{reason.code}</code> · <code>{reason.rule_path}</code></li>
+          ))}</ul>}
+        </details>
 
         {feedback && <p className="notice success" role="status">{feedback}</p>}
         <ErrorNotice error={error} />
@@ -180,11 +186,11 @@ export default function DecisionGovernancePanel({
             disabled={busy}
             onClick={requestExplanation}
           >
-            {busy ? 'Consultando IA…' : 'Gerar explicação assistida (Claude)'}
+            {busy ? 'Aguarde…' : 'Gerar explicação assistida'}
           </button>
         </div>
 
-        {explanation && (
+        {explanation && explainedAt === decision.evaluated_at && (
           <div className="subpanel" role="status">
             <div className="panel-top">
               <div>
@@ -196,7 +202,7 @@ export default function DecisionGovernancePanel({
                   {explanation.failure_type ? ` · Fallback por ${explanation.failure_type}` : ''}
                 </p>
               </div>
-              <span className="badge badge-demo">Outcome mantido: {explanation.outcome}</span>
+              <span className="badge badge-demo">Parecer mantido: {outcomeLabels[explanation.outcome]}</span>
             </div>
             <p className="event-detail">{explanation.summary_pt}</p>
             {explanation.pending_items.length > 0 && (
@@ -460,8 +466,8 @@ export default function DecisionGovernancePanel({
       </div>
 
       {catalog && (
-        <section className="panel" aria-labelledby="ab-table-title">
-          <h2 id="ab-table-title">Tabela comparativa das regras fictícias A e B</h2>
+        <details className={`panel ${styles.disclosurePanel}`}>
+          <summary>Comparar regras fictícias A e B</summary>
           <p className="muted small">{catalog.fictional_disclaimer}</p>
           <table className="comparison">
             <thead>
@@ -501,14 +507,15 @@ export default function DecisionGovernancePanel({
               </tr>
             </tbody>
           </table>
-        </section>
+        </details>
       )}
 
-      <section className="panel audit-panel" aria-labelledby="private-audit-title">
-        <h2 id="private-audit-title">Auditoria privada do caso ({governance.audit_events.length} eventos)</h2>
+      <details className={`panel ${styles.disclosurePanel}`}>
+        <summary>Auditoria privada do caso <span className={styles.count}>{governance.audit_events.length}</span></summary>
         <p className="muted small">
           Acesso institucional controlado: registra ator, papel, ação, transição de estado, versão da política e instante UTC sem dados pessoais reais.
         </p>
+        <div className={styles.tableScroll} role="region" aria-label="Eventos da auditoria privada" tabIndex={0}>
         <table className="comparison">
           <thead>
             <tr>
@@ -531,7 +538,8 @@ export default function DecisionGovernancePanel({
             ))}
           </tbody>
         </table>
-      </section>
+        </div>
+      </details>
     </div>
   );
 }

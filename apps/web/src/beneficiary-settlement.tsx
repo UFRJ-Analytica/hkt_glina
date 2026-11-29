@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CASE_STATUS_LABELS } from './decision-api';
 import { ErrorNotice } from './notice';
 import {
@@ -15,7 +15,7 @@ export default function BeneficiarySettlement() {
   const [overview, setOverview] = useState<SettlementOverview | null>(null);
   const [selectedKind, setSelectedKind] = useState<SettlementKind>('REDEMPTION');
   const [destination, setDestination] = useState('Conta custódia sintética · Pedro (DEMO)');
-  const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
+  const lastRequest = useRef<{ payload: string; key: string } | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -33,16 +33,32 @@ export default function BeneficiarySettlement() {
     return () => controller.abort();
   }, [refreshTick]);
 
+  const selectedQuote = overview?.quotes.find(quote => quote.kind === selectedKind);
+  const hasValidDestination = destination.trim().length >= 4;
+
+  function refreshQuote() {
+    setOverview(null);
+    setRefreshTick(v => v + 1);
+  }
+
   async function confirmSettlement() {
-    if (!overview || busy || destination.trim().length < 4) return;
+    if (!overview?.execution_allowed || busy || !hasValidDestination ||
+        !selectedQuote?.quote_digest || !selectedQuote.quote_expires_at) return;
+    const command = {
+      kind: selectedQuote.kind,
+      destination_label: destination.trim(),
+      quote_digest: selectedQuote.quote_digest,
+      quote_expires_at: selectedQuote.quote_expires_at,
+    };
+    const payload = JSON.stringify(command);
+    if (lastRequest.current?.payload !== payload) {
+      lastRequest.current = { payload, key: crypto.randomUUID() };
+    }
     setBusy(true);
     setError(null);
     try {
-      await executeBeneficiarySettlement(
-        { kind: selectedKind, destination_label: destination.trim() },
-        requestKey,
-      );
-      setRefreshTick(v => v + 1);
+      const receipt = await executeBeneficiarySettlement(command, lastRequest.current.key);
+      setOverview({ ...overview, execution_allowed: false, stage: 'SETTLED_SIMULATED', receipt });
     } catch (problem) {
       setError(problem);
     } finally {
@@ -55,6 +71,7 @@ export default function BeneficiarySettlement() {
       <section className="subpanel">
         <ErrorNotice error={error} />
         {!error && <p className="muted small" role="status">Carregando prévia de portabilidade e resgate…</p>}
+        {error != null && <button type="button" className="button secondary" onClick={refreshQuote}>Tentar novamente</button>}
       </section>
     );
   }
@@ -80,7 +97,7 @@ export default function BeneficiarySettlement() {
       <p className={`notice ${stageBanner.tone}`} role="status">
         <strong>{stageBanner.label}</strong>
         {overview.stage === 'PREVIEW_NOT_AUTHORIZED' && (
-          <> — Prévia apenas informativa. A liquidação simulada só é liberada quando o caso estiver <strong>AUTORIZADO</strong> sem pendências, janela encerrada e sem contestação ou revogação.</>
+          <> — Prévia apenas informativa. Após o fim da janela, a equipe de análise deve registrar a autorização. Contestações e revogações bloqueiam a liquidação.</>
         )}
         {overview.stage === 'AUTHORIZED_READY' && (
           <> — Caso autorizado! Escolha abaixo portabilidade ou resgate para registrar uma única execução no livro-razão de demonstração (fora da blockchain, sem dinheiro real).</>
@@ -98,11 +115,6 @@ export default function BeneficiarySettlement() {
               <li key={reason.code}><code>{reason.code}</code>: {reason.message}</li>
             ))}
           </ul>
-          <div className="actions">
-            <button type="button" className="button secondary compact-btn" onClick={() => setRefreshTick(v => v + 1)}>
-              Atualizar autorização / janela
-            </button>
-          </div>
         </div>
       )}
 
@@ -128,10 +140,8 @@ export default function BeneficiarySettlement() {
               <button
                 type="button"
                 className={`button ${selectedKind === quote.kind ? 'primary' : 'secondary'} compact-btn`}
-                onClick={() => {
-                  setSelectedKind(quote.kind);
-                  setRequestKey(crypto.randomUUID());
-                }}
+                disabled={busy}
+                onClick={() => setSelectedKind(quote.kind)}
               >
                 {selectedKind === quote.kind ? 'Opção selecionada' : 'Selecionar esta opção'}
               </button>
@@ -150,14 +160,23 @@ export default function BeneficiarySettlement() {
             className="text-input"
             type="text"
             value={destination}
+            disabled={busy}
+            maxLength={160}
             onChange={event => setDestination(event.target.value)}
           />
+          {selectedQuote?.quote_expires_at && (
+            <p className="muted small">
+              Cotação válida até {new Date(selectedQuote.quote_expires_at).toLocaleTimeString('pt-BR')}.
+              Revise os valores antes de confirmar.
+            </p>
+          )}
           <ErrorNotice error={error} />
           <div className="actions">
             <button
               type="button"
               className="button primary"
-              disabled={busy || !overview.execution_allowed || destination.trim().length < 4}
+              disabled={busy || !overview.execution_allowed || !hasValidDestination ||
+                !selectedQuote?.quote_digest || !selectedQuote.quote_expires_at}
               onClick={confirmSettlement}
             >
               {busy
@@ -165,6 +184,9 @@ export default function BeneficiarySettlement() {
                 : overview.execution_allowed
                   ? `Confirmar ${selectedKind === 'PORTABILITY' ? 'portabilidade' : 'resgate'} (liquidação simulada)`
                   : 'Aguardando autorização do caso para liquidar'}
+            </button>
+            <button type="button" className="button secondary" disabled={busy} onClick={refreshQuote}>
+              Atualizar cotação e autorização
             </button>
           </div>
         </div>
@@ -188,6 +210,8 @@ export default function BeneficiarySettlement() {
             <div><dt>Líquido / Penalidade</dt><dd>{numberFmt.format(overview.receipt.net_amount)} {overview.receipt.currency} (penalidade {numberFmt.format(overview.receipt.penalty_amount)})</dd></div>
             <div><dt>Modo de liquidação</dt><dd><code>SIMULATED_LEDGER</code> (fora da blockchain)</dd></div>
             <div><dt>Política</dt><dd>{overview.receipt.policy_id} v{overview.receipt.policy_version}</dd></div>
+            {overview.receipt.decision_id && <div><dt>Decisão registrada</dt><dd><code>{overview.receipt.decision_id}</code></dd></div>}
+            {overview.receipt.quote_digest && <div><dt>Referência da cotação</dt><dd><code title={overview.receipt.quote_digest}>{overview.receipt.quote_digest.slice(0, 12)}</code></dd></div>}
           </dl>
           <p className="eyebrow">Lançamentos no livro-razão de demonstração (PostgreSQL)</p>
           <table className="comparison">

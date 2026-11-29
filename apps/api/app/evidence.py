@@ -35,7 +35,6 @@ from app.schemas import Plan, Position
 
 ANALYST_COOKIE = "continuum_analyst"
 ANALYST_SESSION_SECONDS = 3600
-POLICY_VERSION = "A-SUCCESSION@1.0.0"
 
 AnalystProfileId = Literal[
     "analyst_clara", "analyst_helena", "intake_bruno", "analyst_other_org"
@@ -200,6 +199,10 @@ class EvidenceReviewResultView(BaseModel):
 
 def now() -> datetime:
     return datetime.now(UTC)
+
+
+def case_policy_tag(case: DemoSuccessionCase) -> str:
+    return f"{case.policy_id}@{case.policy_version}"
 
 
 def attach_synthetic_evidences(
@@ -543,7 +546,7 @@ def submit_complementary_evidence(
             action="EVIDENCE_SUBMITTED",
             previous_state="NONE",
             new_state="UPLOADED",
-            policy_version=POLICY_VERSION,
+            policy_version=case_policy_tag(case),
             correlation_id=str(uuid4()),
             created_at=timestamp,
         )
@@ -625,7 +628,7 @@ def extract_case_evidence(
             else "EVIDENCE_EXTRACTION_FALLBACK",
             previous_state=previous_extraction_status,
             new_state=outcome.extraction_status,
-            policy_version=POLICY_VERSION,
+            policy_version=case_policy_tag(case),
             correlation_id=correlation_id,
             created_at=timestamp,
         )
@@ -758,7 +761,7 @@ def review_case_evidence(
             action=f"EVIDENCE_REVIEW_{command.decision}",
             previous_state=previous_review_status,
             new_state=command.decision,
-            policy_version=POLICY_VERSION,
+            policy_version=case_policy_tag(case),
             correlation_id=correlation_id,
             created_at=timestamp,
         )

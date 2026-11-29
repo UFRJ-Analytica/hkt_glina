@@ -1,13 +1,16 @@
-from datetime import UTC, datetime
+import hmac
+import json
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import (
     DemoAuditEvent,
+    DemoCaseDecision,
     DemoLedgerEntry,
     DemoSession,
     DemoSettlementOrder,
@@ -20,6 +23,7 @@ from app.policies import (
     CaseStatus,
     DecisionReason,
     PolicyDefinition,
+    PolicyEvaluationResult,
     evaluate_policy_decision,
     parse_case_status,
     resolve_jurisdiction_policy,
@@ -30,6 +34,8 @@ NAV_PER_UNIT = 10
 DEMO_HOLDING_DAYS = 45
 DEMO_CURRENCY = "DEMO-USD"
 INITIAL_CASH_POOL_BALANCE = 100_000
+QUOTE_TTL = timedelta(minutes=5)
+QuoteDigest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 
 class SettlementOptionQuote(BaseModel):
@@ -47,6 +53,11 @@ class SettlementOptionQuote(BaseModel):
     summary: str
 
 
+class SettlementQuoteView(SettlementOptionQuote):
+    quote_digest: QuoteDigest | None = None
+    quote_expires_at: AwareDatetime | None = None
+
+
 class LedgerEntryView(BaseModel):
     id: UUID
     account_code: str
@@ -59,6 +70,9 @@ class LedgerEntryView(BaseModel):
 class SettlementReceiptView(BaseModel):
     order_id: UUID
     case_id: UUID
+    decision_id: UUID | None = None
+    quote_digest: QuoteDigest | None = None
+    quote_expires_at: AwareDatetime | None = None
     plan_version: int
     policy_id: str
     policy_version: str
@@ -82,6 +96,7 @@ class SettlementReceiptView(BaseModel):
 
 class BeneficiarySettlementOverview(BaseModel):
     case_id: UUID
+    decision_id: UUID | None
     plan_version: int
     case_status: CaseStatus
     policy_id: str
@@ -95,7 +110,7 @@ class BeneficiarySettlementOverview(BaseModel):
     execution_allowed: bool
     blocking_reasons: list[DecisionReason]
     challenge_remaining_seconds: int
-    quotes: list[SettlementOptionQuote]
+    quotes: list[SettlementQuoteView]
     receipt: SettlementReceiptView | None
 
 
@@ -103,6 +118,9 @@ class ExecuteSettlementCommand(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: SettlementKind
     destination_label: Annotated[str, Field(min_length=4, max_length=160)]
+    # Missing quote fields are accepted only for exact replay of a legacy receipt.
+    quote_digest: QuoteDigest | None = None
+    quote_expires_at: AwareDatetime | None = None
 
 
 def now() -> datetime:
@@ -218,50 +236,52 @@ def _beneficiary_allocation(
     )
 
 
-def _receipt_from_order(db: Session, order: DemoSettlementOrder) -> SettlementReceiptView:
-    entries = list(
-        db.scalars(
-            select(DemoLedgerEntry)
-            .where(DemoLedgerEntry.order_id == order.id)
-            .order_by(DemoLedgerEntry.created_at.asc(), DemoLedgerEntry.account_code.asc())
+def _applicable_authorization(
+    db: Session, case: DemoSuccessionCase, evaluation: PolicyEvaluationResult
+) -> DemoCaseDecision | None:
+    policy = evaluation.policy
+    if not evaluation.execution_allowed or policy is None or case.case_status != "AUTHORIZED":
+        return None
+    decision = db.scalar(
+        select(DemoCaseDecision)
+        .where(
+            DemoCaseDecision.case_id == case.id,
+            DemoCaseDecision.organization_id == case.organization_id,
         )
+        .order_by(DemoCaseDecision.evaluated_at.desc(), DemoCaseDecision.id.desc())
+        .limit(1)
     )
-    return SettlementReceiptView(
-        order_id=order.id,
-        case_id=order.case_id,
-        plan_version=order.plan_version,
-        policy_id=order.policy_id,
-        policy_version=order.policy_version,
-        kind="PORTABILITY" if order.kind == "PORTABILITY" else "REDEMPTION",
-        destination_label=order.destination_label,
-        units=order.units,
-        nav_per_unit=order.nav_per_unit,
-        holding_days=order.holding_days,
-        lockup_days=order.lockup_days,
-        gross_amount=order.gross_amount,
-        penalty_bps=order.penalty_bps,
-        penalty_amount=order.penalty_amount,
-        net_amount=order.net_amount,
-        currency=order.currency,
-        settlement_mode="SIMULATED_LEDGER",
-        on_chain=False,
-        receipt_label=(
-            "Liquidação simulada · Livro-razão de demonstração "
-            "(sem dinheiro real nem transação on-chain)"
-        ),
-        settled_at=order.settled_at,
-        ledger_entries=[
-            LedgerEntryView(
-                id=entry.id,
-                account_code=entry.account_code,
-                asset_code=entry.asset_code,
-                delta=entry.delta,
-                balance_after=entry.balance_after,
-                created_at=entry.created_at,
-            )
-            for entry in entries
+    if (
+        decision is None
+        or not decision.execution_allowed
+        or decision.outcome != "AUTHORIZED"
+        or decision.snapshot_digest != case.guardian_snapshot_digest
+        or decision.policy_id != policy.policy_id
+        or decision.policy_version != policy.version
+        or decision.policy_digest != policy.digest
+        or decision.challenge_until != evaluation.computed_challenge_until
+    ):
+        return None
+    return decision
+
+
+def _quote_digest(
+    case: DemoSuccessionCase,
+    decision: DemoCaseDecision,
+    quote: SettlementOptionQuote,
+    expires_at: datetime,
+) -> str:
+    # The per-decision key stays server-side and works across restarts and replicas.
+    payload = json.dumps(
+        [
+            str(case.id), case.beneficiary_id, case.plan_version, str(decision.id),
+            decision.policy_digest, expires_at.astimezone(UTC).isoformat(),
+            quote.model_dump(exclude={"summary"}, mode="json"),
         ],
+        sort_keys=True,
+        separators=(",", ":"),
     )
+    return hmac.digest(decision.settlement_quote_key.bytes, payload.encode(), "sha256").hex()
 
 
 def read_beneficiary_settlement(
@@ -289,8 +309,8 @@ def read_beneficiary_settlement(
         db, case
     )
     quotes = calculate_settlement_quotes(units=units, policy=policy)
-    facts = _build_facts(db, case)
-    evaluation = evaluate_policy_decision(facts, now())
+    timestamp = now()
+    evaluation = evaluate_policy_decision(_build_facts(db, case), timestamp)
 
     existing_order = db.scalar(
         select(DemoSettlementOrder).where(
@@ -298,18 +318,33 @@ def read_beneficiary_settlement(
             DemoSettlementOrder.beneficiary_id == case.beneficiary_id,
         )
     )
-    receipt = _receipt_from_order(db, existing_order) if existing_order is not None else None
+    receipt = (
+        SettlementReceiptView.model_validate(existing_order.receipt_snapshot)
+        if existing_order is not None else None
+    )
+    decision = _applicable_authorization(db, case, evaluation) if receipt is None else None
+    blocking_reasons = evaluation.reasons
 
     stage: Literal["PREVIEW_NOT_AUTHORIZED", "AUTHORIZED_READY", "SETTLED_SIMULATED"]
     if receipt is not None:
         stage = "SETTLED_SIMULATED"
-    elif evaluation.execution_allowed:
+    elif decision is not None:
         stage = "AUTHORIZED_READY"
     else:
         stage = "PREVIEW_NOT_AUTHORIZED"
+        if evaluation.execution_allowed:
+            blocking_reasons = [DecisionReason(
+                code="PERSISTED_AUTHORIZATION_REQUIRED",
+                rule_path="settlement.authorization",
+                message="A equipe de análise deve registrar a autorização após o fim da janela.",
+                blocking=True,
+            )]
+
+    expires_at = timestamp + QUOTE_TTL
 
     return BeneficiarySettlementOverview(
         case_id=case.id,
+        decision_id=decision.id if decision else receipt.decision_id if receipt else None,
         plan_version=case.plan_version,
         case_status=parse_case_status(case.case_status),
         policy_id=policy.policy_id,
@@ -320,10 +355,17 @@ def read_beneficiary_settlement(
         allocated_bps=bps,
         allocated_units=units,
         stage=stage,
-        execution_allowed=evaluation.execution_allowed and receipt is None,
-        blocking_reasons=evaluation.reasons,
+        execution_allowed=decision is not None,
+        blocking_reasons=blocking_reasons,
         challenge_remaining_seconds=evaluation.challenge_remaining_seconds,
-        quotes=quotes,
+        quotes=[
+            SettlementQuoteView(
+                **quote.model_dump(),
+                quote_digest=_quote_digest(case, decision, quote, expires_at) if decision else None,
+                quote_expires_at=expires_at if decision else None,
+            )
+            for quote in quotes
+        ],
         receipt=receipt,
     )
 
@@ -342,7 +384,7 @@ def execute_simulated_settlement(
             "Evidências ainda não verificadas; liquidação bloqueada.",
         )
 
-    command_digest = digest(command.model_dump_json())
+    command_digest = digest(command.model_dump_json(exclude_none=True))
     existing_order = db.scalar(
         select(DemoSettlementOrder).where(
             DemoSettlementOrder.case_id == case.id,
@@ -377,9 +419,29 @@ def execute_simulated_settlement(
         )
 
     policy = evaluation.policy
+    decision = _applicable_authorization(db, case, evaluation)
+    if decision is None:
+        raise PlanError(
+            409, "PERSISTED_AUTHORIZATION_REQUIRED",
+            "A equipe de análise deve registrar a autorização antes da liquidação.",
+        )
     _, _, _, _, units = _beneficiary_allocation(db, case)
     quotes = calculate_settlement_quotes(units=units, policy=policy)
     selected = next(item for item in quotes if item.kind == command.kind)
+    expires_at = command.quote_expires_at
+    quote_digest = command.quote_digest
+    if expires_at is None or quote_digest is None or not hmac.compare_digest(
+        quote_digest, _quote_digest(case, decision, selected, expires_at)
+    ):
+        raise PlanError(
+            409, "SETTLEMENT_QUOTE_MISMATCH",
+            "A cotação não corresponde à opção ou à autorização atual. Atualize e revise a prévia.",
+        )
+    if timestamp >= expires_at:
+        raise PlanError(
+            409, "SETTLEMENT_QUOTE_EXPIRED",
+            "A cotação expirou. Atualize e revise a prévia para confirmar novamente.",
+        )
 
     order_id = uuid4()
     destination = command.destination_label.strip()
@@ -458,6 +520,9 @@ def execute_simulated_settlement(
     receipt = SettlementReceiptView(
         order_id=order_id,
         case_id=case.id,
+        decision_id=decision.id,
+        quote_digest=quote_digest,
+        quote_expires_at=expires_at,
         plan_version=case.plan_version,
         policy_id=policy.policy_id,
         policy_version=policy.version,
@@ -497,6 +562,9 @@ def execute_simulated_settlement(
         case_id=case.id,
         organization_id=case.organization_id,
         beneficiary_id=case.beneficiary_id,
+        decision_id=decision.id,
+        quote_digest=quote_digest,
+        quote_expires_at=expires_at,
         plan_version=case.plan_version,
         policy_id=policy.policy_id,
         policy_version=policy.version,
@@ -522,7 +590,6 @@ def execute_simulated_settlement(
     for entry in entries:
         db.add(entry)
 
-    case.case_status = "AUTHORIZED"
     db.add(
         DemoAuditEvent(
             id=uuid4(),
@@ -531,7 +598,7 @@ def execute_simulated_settlement(
             actor_id=f"beneficiary:{case.beneficiary_id}",
             actor_role="BENEFICIARY",
             action=f"SIMULATED_SETTLEMENT_{command.kind}",
-            previous_state="AUTHORIZED",
+            previous_state=case.case_status,
             new_state="SETTLED_SIMULATED",
             policy_version=f"{policy.policy_id}@{policy.version}",
             correlation_id=str(uuid4()),

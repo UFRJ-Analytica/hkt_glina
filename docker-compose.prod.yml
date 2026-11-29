@@ -34,10 +34,8 @@ services:
       DEMO_MODE: "1"
       DEMO_COOKIE_SECURE: ${DEMO_COOKIE_SECURE:-1}
       DEMO_AUTO_SEED: ${DEMO_AUTO_SEED:-1}
-      LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      LLM_MODEL: ${LLM_MODEL:-claude-haiku-4-5-20251001}
-      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-20}
+      # The public stack intentionally has no external LLM credentials.
+      LLM_PROVIDER: fixture
     healthcheck:
       test:
         [

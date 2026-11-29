@@ -10,6 +10,8 @@ from app.db import ActivationReceipt, DemoSession, DemoSuccessionCase, DemoTempl
 from app.schemas import Activation, Plan, PlanSnapshot, Version
 
 SESSION_SECONDS = 3600
+# Private receipt metadata; older receipts lack trustworthy activation timestamps.
+ACTIVATED_AT_KEY = "_activated_at"
 
 
 class PlanError(Exception):
@@ -112,7 +114,7 @@ def activate_plan(db: Session, token: str | None, key: str, command: Activation)
             token_digest=session.token_digest,
             key=key,
             request_digest=command_digest,
-            snapshot=snapshot,
+            snapshot={**snapshot, ACTIVATED_AT_KEY: datetime.now(UTC).isoformat()},
         )
     )
     return plan

@@ -28,7 +28,7 @@ Este documento consolida as evidências automatizadas das fronteiras críticas e
 | Typecheck Frontend | `npm run typecheck` | **0 erros** |
 | Build de produção Next.js | `npm run build` | **Sucesso** (`/`, `/plano`, `/convite`, `/analista`, `/guardiao`, `/operacao`) |
 
-> **Pendência técnica local antes do deploy:** executar a suíte completa de integração/concorrência contra um PostgreSQL 16 ativo (`docker compose up -d`, `alembic upgrade head` no banco `continuum_test`, `TEST_DATABASE_URL=... uv run --locked pytest -q`) e fazer o walkthrough visual completo em navegador (desktop e tela estreita) após subir API + Web.
+> **Evidência do deploy de referência (`12b0f26`):** [CI](https://github.com/UFRJ-Analytica/hkt_glina/actions/runs/46309845707) registrou 40 testes backend passando com PostgreSQL 16; o [deploy](https://github.com/UFRJ-Analytica/hkt_glina/actions/runs/46317379435) concluiu com health check interno. A entrada pública, a fila institucional e o console operacional foram observados separadamente no navegador. Isso não comprova a jornada pública completa até o recibo nem a versão local após o redesign. Antes de divulgar nova revisão, validar a jornada no navegador, as fronteiras alteradas em banco de teste e a revisão efetivamente publicada.
 
 ---
 
@@ -38,6 +38,6 @@ Conforme o critério de aceite da Issue #8 e o Edital nº 01/2026, cada decisão
 
 - [ ] **1. Revisão e autorização para publicação do código:** revisar o histórico/arquivos do repositório, confirmar inexistência de segredos ou material preexistente não declarado, fazer os commits na branch `main`, publicar em repositório público (obrigatório até a divulgação do resultado, item 9.2-A) e confirmar a licença aberta escolhida.
 - [ ] **2. Decisão e custo de deploy público da demo:** escolher provedor de hospedagem para a demo acessível por link sem instalação (ex.: Railway/Render/Fly para FastAPI + PostgreSQL 16 com `DEMO_MODE=1` e `DEMO_COOKIE_SECURE=1`; Vercel para `apps/web` com `CONTINUUM_API_URL` apontando para a API), confirmar eventuais custos e validar a URL pública em aba anônima.
-- [ ] **3. Gravação do vídeo / slides:** gravar demonstração de até 3 minutos seguindo [docs/demo/pitch-e-roteiro.md](file:///C:/Users/lucas/documents/hkt_glina/docs/demo/pitch-e-roteiro.md) (sem dados pessoais reais).
+- [ ] **3. Gravação do vídeo / slides:** gravar demonstração de até 3 minutos seguindo [docs/demo/pitch-e-roteiro.md](pitch-e-roteiro.md) (sem dados pessoais reais).
 - [ ] **4. Aceite individual dos termos do Edital (item 13):** cada integrante da equipe deve revisar e aceitar individualmente na plataforma oficial os termos de cessão exclusiva (top 3) / licença não exclusiva (demais equipes) e responsabilidade de tornar o repositório privado ou transferi-lo se solicitado após premiação (item 13.8).
 - [ ] **5. Envio oficial da submissão:** submeter link do repositório público, URL da demo funcional, vídeo e declaração de uso de IA na plataforma oficial até **04/12/2026 às 23h59 (horário de Brasília)**.

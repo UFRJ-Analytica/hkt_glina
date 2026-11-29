@@ -7,11 +7,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db import DemoSession, DemoSuccessionCase
-from app.evidence import attach_synthetic_evidences
+from app.db import ActivationReceipt, DemoAuditEvent, DemoSession, DemoSuccessionCase
+from app.evidence import attach_synthetic_evidences, case_policy_tag
 from app.extraction import REQUIRED_DOCUMENT_TYPES, allocate_units
 from app.guardians import attach_default_guardians
-from app.plans import PlanError, digest, load_session, session_plan
+from app.plans import ACTIVATED_AT_KEY, PlanError, digest, load_session, session_plan
 from app.policies import CaseStatus, parse_case_status
 
 BENEFICIARY_COOKIE = "continuum_beneficiary"
@@ -145,6 +145,43 @@ def report_case(
     )
     db.add(case)
     db.flush()
+    # The case trail requires a case ID; project real activations from this holder's receipts.
+    receipts = select(ActivationReceipt).filter_by(token_digest=holder.token_digest)
+    for receipt in db.scalars(receipts):
+        activated_at = receipt.snapshot.get(ACTIVATED_AT_KEY)
+        if activated_at is None:
+            continue
+        number = receipt.snapshot["versions"][0]["number"]
+        db.add(
+            DemoAuditEvent(
+                id=uuid4(),
+                organization_id=case.organization_id,
+                case_id=case.id,
+                actor_id="holder:demo",
+                actor_role="HOLDER",
+                action="PLAN_VERSION_ACTIVATED",
+                previous_state=f"PLAN_VERSION_{number - 1}_ACTIVE",
+                new_state=f"PLAN_VERSION_{number}_ACTIVE",
+                policy_version="NOT_APPLICABLE",
+                correlation_id=str(uuid4()),
+                created_at=datetime.fromisoformat(activated_at),
+            )
+        )
+    db.add(
+        DemoAuditEvent(
+            id=uuid4(),
+            organization_id=case.organization_id,
+            case_id=case.id,
+            actor_id="holder:demo",
+            actor_role="HOLDER",
+            action="SUCCESSION_EVENT_REPORTED",
+            previous_state="NONE",
+            new_state="REPORTED",
+            policy_version=case_policy_tag(case),
+            correlation_id=str(uuid4()),
+            created_at=timestamp,
+        )
+    )
     attach_synthetic_evidences(db, case, plan, timestamp)
     attach_default_guardians(db, case, timestamp)
     return CaseReport(**case_view(case).model_dump(), invitation_token=token)
@@ -164,6 +201,21 @@ def redeem_invitation(db: Session, token: str) -> str:
     case.redeemed_at = timestamp
     case.beneficiary_session_digest = digest(session_token)
     case.beneficiary_session_expires_at = timestamp + timedelta(seconds=BENEFICIARY_SESSION_SECONDS)
+    db.add(
+        DemoAuditEvent(
+            id=uuid4(),
+            organization_id=case.organization_id,
+            case_id=case.id,
+            actor_id=case.beneficiary_id,
+            actor_role="BENEFICIARY",
+            action="INVITATION_REDEEMED",
+            previous_state="PENDING",
+            new_state="REDEEMED",
+            policy_version=case_policy_tag(case),
+            correlation_id=str(uuid4()),
+            created_at=timestamp,
+        )
+    )
     return session_token
 
 

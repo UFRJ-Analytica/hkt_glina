@@ -14,6 +14,7 @@ import type {
   ReviewFieldDraft,
 } from './analyst-api';
 import { ErrorNotice } from './notice';
+import styles from './console-workspace.module.css';
 
 const extractionLabels: Record<EvidenceItem['extraction_status'], string> = {
   UPLOADED: 'Sem extração executada',
@@ -109,7 +110,7 @@ export default function EvidenceReviewPanel({
       );
       setFeedback(
         result.evidences_verified_at
-          ? `Parecer registrado (${reviewLabels[result.evidence.review_status]}). Todas as 3 evidências obrigatórias foram aceitas; a própria alocação do beneficiário foi liberada.`
+          ? `Parecer registrado (${reviewLabels[result.evidence.review_status]}). Todas as ${result.required_evidences} evidências obrigatórias foram aceitas; confira o estado do caso antes de avançar.`
           : `Parecer registrado (${reviewLabels[result.evidence.review_status]}). Progresso do dossiê: ${result.accepted_evidences} de ${result.required_evidences} evidências obrigatórias aceitas.`,
       );
       onUpdated();
@@ -122,7 +123,7 @@ export default function EvidenceReviewPanel({
 
   return (
     <div className="evidence-split">
-      <section className="panel doc-panel" aria-labelledby="doc-original-title">
+      <section className={`panel doc-panel ${styles.original}`} aria-labelledby="doc-original-title">
         <div className="panel-top">
           <div>
             <p className="eyebrow">{docTypeLabels[evidence.document_type]} · {evidence.language.toUpperCase()}</p>
@@ -131,12 +132,15 @@ export default function EvidenceReviewPanel({
           <span className="badge badge-demo">Original imutável</span>
         </div>
 
-        <dl className="meta-grid">
+        <details className={styles.disclosure}>
+          <summary>Origem e identificação do documento</summary>
+          <dl className="meta-grid">
           <div><dt>Origem do arquivo</dt><dd>{evidence.source_label}</dd></div>
           <div><dt>Enviado por</dt><dd>{evidence.submitted_by_name}</dd></div>
           <div><dt>Verificação notarial / origem</dt><dd>{originLabels[evidence.origin_verification_status]}</dd></div>
           <div><dt>Resumo SHA-256</dt><dd><code>{evidence.content_digest.slice(0, 16)}…</code></dd></div>
-        </dl>
+          </dl>
+        </details>
 
         {evidence.document_type === 'CUSTODIAN_STATEMENT' && (
           <p className="notice info-notice">
@@ -144,7 +148,7 @@ export default function EvidenceReviewPanel({
           </p>
         )}
 
-        <pre className="doc-raw" aria-label="Conteúdo original do documento sintético">
+        <pre className="doc-raw" aria-label="Conteúdo original do documento sintético" tabIndex={0}>
           {highlighted ? (
             <>
               {highlighted.before}
@@ -235,6 +239,7 @@ export default function EvidenceReviewPanel({
                   <button
                     type="button"
                     className={`span-button ${activeSpan === field.sourceSpan ? 'span-active' : ''}`}
+                    aria-pressed={activeSpan === field.sourceSpan}
                     onClick={() => setActiveSpan(field.sourceSpan)}
                   >
                     Destacar trecho (Pág. {field.page})

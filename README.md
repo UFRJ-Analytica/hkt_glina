@@ -8,6 +8,8 @@
 
 ## Experiências navegáveis (sem cadastro manual)
 
+[Abra a demonstração pública do Continuum](https://100.53.14.13.sslip.io/). Ela usa apenas cenários e saldos fictícios; não insira dados pessoais.
+
 A demonstração foi construída para atender ao item 9.2-A do edital: basta abrir a URL e escolher o perfil sintético, sem cadastro nem fornecimento de dados pessoais.
 
 | Rota | Experiência | Sessão isolada (`HttpOnly`, `SameSite=Strict`) | O que demonstra |
@@ -61,7 +63,7 @@ flowchart LR
 ```bash
 docker compose up -d
 ```
-Veja os placeholders de ambiente em [.env.example](file:///C:/Users/lucas/documents/hkt_glina/.env.example). A API não carrega `.env` automaticamente e só expõe as rotas de demonstração quando `DEMO_MODE=1`.
+Veja os placeholders de ambiente em [.env.example](.env.example). A API não carrega `.env` automaticamente e só expõe as rotas de demonstração quando `DEMO_MODE=1`.
 
 ### 2. Migrar banco e iniciar a API (`apps/api`)
 ```bash
@@ -130,8 +132,8 @@ npm run build
 
 ## Limitações explícitas e escopo futuro
 
-- **Sem cartório real nem certidões reais:** origem documental fica marcada como `NOT_CONSULTED` (conferência manual de fixtures sintéticas; fronteira notarial documentada em [docs/architecture/document-workflow.md](file:///C:/Users/lucas/documents/hkt_glina/docs/architecture/document-workflow.md)).
-- **Sem blockchain nem dinheiro real nesta entrega (Nível Médio):** a liquidação atual usa livro-razão transacional em PostgreSQL explicitamente rotulado `SIMULATED_LEDGER`, sem hashes de transação inventados. Contratos EVM (Solidity/Foundry), jurisdição C por configuração dinâmica e integração com o mercado de moedas do Desafio 9 pertencem à extensão do **Nível Difícil** ([CONTINUUM_SPEC.md](file:///C:/Users/lucas/documents/hkt_glina/CONTINUUM_SPEC.md)).
+- **Sem cartório real nem certidões reais:** origem documental fica marcada como `NOT_CONSULTED` (conferência manual de fixtures sintéticas; fronteira notarial documentada em [docs/architecture/document-workflow.md](docs/architecture/document-workflow.md)).
+- **Sem blockchain nem dinheiro real nesta entrega (Nível Médio):** a liquidação atual usa livro-razão transacional em PostgreSQL explicitamente rotulado `SIMULATED_LEDGER`, sem hashes de transação inventados. Contratos EVM (Solidity/Foundry), jurisdição C por configuração dinâmica e integração com o mercado de moedas do Desafio 9 pertencem à extensão do **Nível Difícil** ([CONTINUUM_SPEC.md](CONTINUUM_SPEC.md)).
 - **Sessões de demonstração:** cookies sintéticos locais (`DEMO_MODE=1`) com expiração de 1 hora não substituem autenticação institucional de produção (OIDC/SAML/MFA).
 - **IA (Anthropic Claude com fallback seguro):** defina `ANTHROPIC_API_KEY` (e opcionalmente `LLM_MODEL`, padrão `claude-haiku-4-5-20251001`) para executar a extração documental (`POST .../extract`) e a explicação de decisões A/B (`POST .../explain`) via API oficial da Anthropic sem SDK proprietário (usando `urllib` da biblioteca padrão). Se a chave estiver ausente, a API usa fixture/template determinístico explicitamente rotulado; se o provedor falhar ou tentar alucinar `source_span`, alterar `outcome` ou inventar `rule_path`, o backend cai automaticamente para `MANUAL_FALLBACK` / `TEMPLATE_FALLBACK`.
 
@@ -139,9 +141,9 @@ npm run build
 
 ## Documentação complementar de entrega
 
-- [docs/deploy/aws-ec2.md](file:///C:/Users/lucas/documents/hkt_glina/docs/deploy/aws-ec2.md) — guia completo de deploy profissional na AWS EC2 (Docker Compose + Caddy HTTPS automático + auto-seed + opção RDS).
-- [docs/demo/pitch-e-roteiro.md](file:///C:/Users/lucas/documents/hkt_glina/docs/demo/pitch-e-roteiro.md) — narrativa de até 3 minutos e estrutura de slides focada nas pessoas, no caso B e no console.
-- [docs/demo/licencas-e-ia.md](file:///C:/Users/lucas/documents/hkt_glina/docs/demo/licencas-e-ia.md) — inventário completo de licenças permissivas (sem copyleft) e declaração transparente de uso de IA.
-- [docs/demo/validacao-e-submissao.md](file:///C:/Users/lucas/documents/hkt_glina/docs/demo/validacao-e-submissao.md) — matriz de provas (jornada A, cenário B, privacidade, concorrência, execução única) e checklist separado de ações humanas antes da submissão.
-- [apps/api/README.md](file:///C:/Users/lucas/documents/hkt_glina/apps/api/README.md) e [apps/web/README.md](file:///C:/Users/lucas/documents/hkt_glina/apps/web/README.md) — contratos detalhados de API e verificação por fatia.
-- [CONTINUUM_SPEC.md](file:///C:/Users/lucas/documents/hkt_glina/CONTINUUM_SPEC.md), [06-guia.md](file:///C:/Users/lucas/documents/hkt_glina/06-guia.md) e [docs/research/hacklab-glina.md](file:///C:/Users/lucas/documents/hkt_glina/docs/research/hacklab-glina.md) — especificação, guia oficial e conferência do edital.
+- [docs/deploy/aws-ec2.md](docs/deploy/aws-ec2.md) — guia completo de deploy profissional na AWS EC2 (Docker Compose + Caddy HTTPS automático + auto-seed + opção RDS).
+- [docs/demo/pitch-e-roteiro.md](docs/demo/pitch-e-roteiro.md) — narrativa de até 3 minutos e estrutura de slides focada nas pessoas, no caso B e no console.
+- [docs/demo/licencas-e-ia.md](docs/demo/licencas-e-ia.md) — inventário completo de licenças permissivas (sem copyleft) e declaração transparente de uso de IA.
+- [docs/demo/validacao-e-submissao.md](docs/demo/validacao-e-submissao.md) — matriz de provas (jornada A, cenário B, privacidade, concorrência, execução única) e checklist separado de ações humanas antes da submissão.
+- [apps/api/README.md](apps/api/README.md) e [apps/web/README.md](apps/web/README.md) — contratos detalhados de API e verificação por fatia.
+- [CONTINUUM_SPEC.md](CONTINUUM_SPEC.md), [06-guia.md](06-guia.md) e [docs/research/hacklab-glina.md](docs/research/hacklab-glina.md) — especificação, guia oficial e conferência do edital.

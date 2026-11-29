@@ -6,6 +6,7 @@ import BeneficiarySettlement from './beneficiary-settlement';
 import { ErrorNotice } from './notice';
 import { getBeneficiarySession, redeemInvitation } from './succession-api';
 import type { VerifiedBeneficiaryState } from './succession-api';
+import styles from './invitation-journey.module.css';
 
 type Stage = 'checking' | 'ready' | 'unavailable' | 'pending' | 'verified';
 const units = new Intl.NumberFormat('pt-BR');
@@ -105,6 +106,22 @@ export default function InvitationPortal() {
     <section className="panel private-invitation" aria-labelledby="invitation-title">
       <p className="eyebrow">Área do beneficiário · Demonstração</p>
       <h1 id="invitation-title" ref={heading} tabIndex={-1}>{title}</h1>
+      {(stage === 'ready' || stage === 'pending' || stage === 'verified') && (
+        <ol className={styles.journey} aria-label="Etapas do acesso privado">
+          <li aria-current={stage === 'ready' ? 'step' : undefined}>
+            <small>{stage === 'ready' ? '01 · Agora' : '01 · Concluído'}</small>
+            <strong>Abrir convite</strong>
+          </li>
+          <li aria-current={stage === 'pending' ? 'step' : undefined}>
+            <small>{stage === 'pending' ? '02 · Agora' : stage === 'verified' ? '02 · Concluído' : '02 · A seguir'}</small>
+            <strong>Conferir documentos</strong>
+          </li>
+          <li aria-current={stage === 'verified' ? 'step' : undefined}>
+            <small>{stage === 'verified' ? '03 · Disponível' : '03 · Aguardando'}</small>
+            <strong>Consultar sua parcela</strong>
+          </li>
+        </ol>
+      )}
       {stage === 'checking' && (error ? <>
         <ErrorNotice error={error} />
         <button className="button secondary" type="button" onClick={refreshStatus}>Tentar novamente</button>
