@@ -316,8 +316,8 @@ def test_concurrent_holder_revocation_contestation_and_settlement_never_double_e
                     json={
                         "kind": "REDEMPTION",
                         "destination_label": "Conta Pedro BR",
-                        "expected_decision_id": ov["decision_id"],
-                        "expected_quote_digest": red_quote["quote_digest"],
+                        "quote_digest": red_quote["quote_digest"],
+                        "quote_expires_at": red_quote["quote_expires_at"],
                     },
                 )
                 return resp.status_code
