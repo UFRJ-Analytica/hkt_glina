@@ -18,9 +18,12 @@ from app.custom_policies import (
     CreateCustomPolicyCommand,
     CustomPolicyCatalogView,
     CustomPolicyRecordView,
+    OpenCustomPolicyCaseCommand,
+    OpenedCustomCaseView,
     SimulatePolicyCommand,
     SimulatePolicyComparisonView,
     list_custom_policies,
+    open_custom_policy_case,
     register_custom_policy,
     simulate_policy_comparison,
 )
@@ -987,6 +990,22 @@ def create_app(
     ) -> SimulatePolicyComparisonView:
         response.headers["Cache-Control"] = "no-store"
         return simulate_policy_comparison(db, command)
+
+    @app.post(
+        "/api/v1/demo/policies/custom/open-case",
+        status_code=201,
+        responses=failures,
+        dependencies=[Depends(require_demo_header)],
+    )
+    def post_open_custom_policy_case(
+        command: OpenCustomPolicyCaseCommand,
+        response: Response,
+        db: DatabaseSession,
+    ) -> OpenedCustomCaseView:
+        with db.begin():
+            opened = open_custom_policy_case(db, command)
+        response.headers["Cache-Control"] = "no-store"
+        return opened
 
     @app.get("/api/v1/demo/market09/overview", responses=failures)
     def get_market09_overview(

@@ -4,14 +4,28 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from secrets import token_urlsafe
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db import DemoCustomPolicy
+from app.db import (
+    DemoAuditEvent,
+    DemoCaseDecision,
+    DemoCaseGuardian,
+    DemoCustomPolicy,
+    DemoGuardianConfirmation,
+    DemoSession,
+    DemoSuccessionCase,
+)
+from app.evidence import attach_synthetic_evidences
+from app.guardians import (
+    DEFAULT_FAMILY_A_GUARDIANS,
+    compute_guardian_snapshot_digest,
+)
 from app.plans import PlanError, digest
 from app.policies import (
     POLICY_A_V1,
@@ -25,6 +39,7 @@ from app.policies import (
     SettlementPolicyRule,
     evaluate_policy_decision,
 )
+from app.schemas import Allocation, Beneficiary, Plan, Position, Version
 
 DEFAULT_ORG_ID = "org_continuum_br"
 _CODE_RE = re.compile(r"^[A-Z0-9_-]{1,16}$")
@@ -363,4 +378,219 @@ def simulate_policy_comparison(
         target_policy_id=command.policy_id.strip().upper(),
         evaluated_at=now,
         comparisons=rows,
+    )
+
+
+class OpenCustomPolicyCaseCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    policy_id: str = Field(min_length=3, max_length=64)
+    version: str = Field(default="1.0.0", max_length=32)
+
+
+class OpenedCustomCaseView(BaseModel):
+    case_id: UUID
+    jurisdiction_code: str
+    policy_id: str
+    policy_version: str
+    holder_name: str
+    case_status: CaseStatus
+    outcome: DecisionOutcome
+    reasons: list[DecisionReason]
+
+
+def open_custom_policy_case(
+    db: Session,
+    command: OpenCustomPolicyCaseCommand,
+    *,
+    organization_id: str = DEFAULT_ORG_ID,
+) -> OpenedCustomCaseView:
+    """Create a real succession case in the Analyst queue using a declarative custom policy (e.g. Country C)."""
+    row = db.scalar(
+        select(DemoCustomPolicy).where(
+            DemoCustomPolicy.organization_id == organization_id,
+            DemoCustomPolicy.policy_id == command.policy_id.strip().upper(),
+            DemoCustomPolicy.version == command.version.strip(),
+        )
+    )
+    if row is None:
+        raise PlanError(
+            404,
+            "CUSTOM_POLICY_NOT_FOUND",
+            f"Política {command.policy_id}@{command.version} não encontrada. Publique a jurisdição antes de abrir um caso real.",
+        )
+
+    policy_def = PolicyDefinition.model_validate(row.definition_json)
+    timestamp = datetime.now(UTC)
+    plan_id = uuid4()
+    case_id = uuid4()
+    holder_name = f"Ricardo Mendes · Caso País {row.jurisdiction_code}"
+
+    plan = Plan(
+        plan_id=plan_id,
+        holder_name=holder_name,
+        position=Position(
+            label=f"Cotas Internacionais ({row.jurisdiction_code})",
+            custodian_location=f"Custódia Fictícia {row.jurisdiction_code}",
+            units=1000,
+        ),
+        beneficiaries=[
+            Beneficiary(id="ben_lucas_c", name="Lucas Mendes"),
+            Beneficiary(id="ben_julia_c", name="Júlia Mendes"),
+        ],
+        versions=[
+            Version(
+                number=1,
+                status="ACTIVE",
+                allocations=[
+                    Allocation(beneficiary_id="ben_lucas_c", bps=6000),
+                    Allocation(beneficiary_id="ben_julia_c", bps=4000),
+                ],
+            )
+        ],
+        revision=1,
+    )
+    db.add(
+        DemoSession(
+            token_digest=digest(token_urlsafe(32)),
+            plan_id=plan_id,
+            expires_at=timestamp + timedelta(days=30),
+            revision=1,
+            snapshot=plan.model_dump(mode="json", exclude={"plan_id"}),
+        )
+    )
+    db.flush()
+
+    snapshot_digest = compute_guardian_snapshot_digest(
+        case_id=case_id,
+        plan_version=1,
+        guardian_revision=1,
+        active_person_ids=[pid for pid, _ in DEFAULT_FAMILY_A_GUARDIANS],
+    )
+    case = DemoSuccessionCase(
+        id=case_id,
+        plan_id=plan_id,
+        organization_id=organization_id,
+        case_status="REVIEWING",
+        evidences_verified_at=timestamp,
+        guardian_revision=1,
+        guardian_snapshot_digest=snapshot_digest,
+        guardian_quorum_reached_at=timestamp,
+        family_code=row.jurisdiction_code,
+        structure_jurisdiction=row.jurisdiction_code,
+        beneficiary_jurisdiction=row.jurisdiction_code,
+        policy_id=policy_def.policy_id,
+        policy_version=policy_def.version,
+        has_minor=False,
+        plan_version=1,
+        beneficiary_id="ben_lucas_c",
+        invitation_digest=digest(token_urlsafe(32)),
+        invitation_expires_at=timestamp + timedelta(days=30),
+        reported_at=timestamp,
+    )
+    db.add(case)
+    db.flush()
+
+    evidences = attach_synthetic_evidences(db, case, plan, timestamp)
+    for ev in evidences:
+        ev.review_status = "ACCEPTED"
+        ev.reviewed_by = "analyst_clara"
+        ev.reviewed_at = timestamp
+        ev.review_note = "Evidência sintética conferida para caso declarativo."
+
+    for person_id, display_name in DEFAULT_FAMILY_A_GUARDIANS:
+        db.add(
+            DemoCaseGuardian(
+                id=uuid4(),
+                case_id=case.id,
+                organization_id=organization_id,
+                person_id=person_id,
+                display_name=display_name,
+                status="ACTIVE",
+                assigned_revision=1,
+                created_at=timestamp,
+            )
+        )
+    # Seed 2 distinct guardian confirmations so 3/3 policies demonstrably wait for the 3rd guardian!
+    for person_id, display_name in DEFAULT_FAMILY_A_GUARDIANS[:2]:
+        db.add(
+            DemoGuardianConfirmation(
+                id=uuid4(),
+                case_id=case.id,
+                organization_id=organization_id,
+                person_id=person_id,
+                display_name=display_name,
+                credential_label=f"Credencial demo · {person_id}",
+                plan_version=1,
+                guardian_revision=1,
+                snapshot_digest=snapshot_digest,
+                status="ACTIVE",
+                note="Confirmação independente registrada no caso declarativo.",
+                confirmed_at=timestamp,
+            )
+        )
+
+    facts = PolicyEvaluationFacts(
+        structure_jurisdiction=row.jurisdiction_code,
+        beneficiary_jurisdiction=row.jurisdiction_code,
+        evidences_accepted=3,
+        evidences_required=3,
+        distinct_guardians_confirmed=2,
+        analyst_review_approved=False,
+        has_minor=False,
+        minor_representative_approved=False,
+        open_contestations=0,
+        upheld_contestations=0,
+        plan_revoked=False,
+        challenge_started_at=None,
+        challenge_until=None,
+    )
+    evaluation = evaluate_policy_decision(facts, timestamp, policy_override=policy_def)
+    case.case_status = evaluation.recommended_case_status
+    if evaluation.should_start_challenge_window and evaluation.computed_challenge_until:
+        case.challenge_started_at = timestamp
+        case.challenge_until = evaluation.computed_challenge_until
+
+    db.add(
+        DemoCaseDecision(
+            id=uuid4(),
+            case_id=case.id,
+            organization_id=organization_id,
+            snapshot_digest=snapshot_digest,
+            policy_id=policy_def.policy_id,
+            policy_version=policy_def.version,
+            policy_digest=policy_def.digest,
+            outcome=evaluation.outcome,
+            execution_allowed=evaluation.execution_allowed,
+            reasons=[r.model_dump(mode="json") for r in evaluation.reasons],
+            challenge_until=evaluation.computed_challenge_until,
+            evaluated_at=timestamp,
+        )
+    )
+    db.add(
+        DemoAuditEvent(
+            id=uuid4(),
+            organization_id=organization_id,
+            case_id=case.id,
+            actor_id="declarative_policy_engine",
+            actor_role="SYSTEM",
+            action="CUSTOM_POLICY_CASE_OPENED",
+            previous_state="NONE",
+            new_state=case.case_status,
+            policy_version=f"{policy_def.policy_id}@{policy_def.version}",
+            correlation_id=str(uuid4()),
+            created_at=timestamp,
+        )
+    )
+    db.flush()
+
+    return OpenedCustomCaseView(
+        case_id=case.id,
+        jurisdiction_code=row.jurisdiction_code,
+        policy_id=policy_def.policy_id,
+        policy_version=policy_def.version,
+        holder_name=holder_name,
+        case_status=evaluation.recommended_case_status,
+        outcome=evaluation.outcome,
+        reasons=evaluation.reasons,
     )

@@ -23,6 +23,8 @@ export default function PlanWorkspace() {
   const [loadRequest, setLoadRequest] = useState<{ receipt?: ActivationReceipt }>({});
   const [error, setError] = useState<unknown>(null);
   const [step, setStep] = useState<Step>('view');
+  const [draftBeneficiaries, setDraftBeneficiaries] = useState<Plan['beneficiaries']>([]);
+  const [newBenName, setNewBenName] = useState('');
   const [values, setValues] = useState<string[]>([]);
   const [requestKey, setRequestKey] = useState('');
   const [busy, setBusy] = useState(false);
@@ -100,17 +102,41 @@ export default function PlanWorkspace() {
   }
 
   const active = plan.versions[0];
-  const ids = plan.beneficiaries.map(person => person.id);
+  const editedBeneficiaries = draftBeneficiaries.length > 0 ? draftBeneficiaries : plan.beneficiaries;
+  const ids = editedBeneficiaries.map(person => person.id);
   const { total, allocations } = validateAllocation(ids, values);
-  const changed = allocations?.some(item => item.bps !== allocationFor(active, item.beneficiary_id)) ?? false;
+  const beneficiariesChanged =
+    editedBeneficiaries.length !== plan.beneficiaries.length ||
+    editedBeneficiaries.some((person, idx) => person.id !== plan.beneficiaries[idx]?.id || person.name !== plan.beneficiaries[idx]?.name);
+  const changed =
+    beneficiariesChanged ||
+    (allocations?.some(item => item.bps !== allocationFor(active, item.beneficiary_id)) ?? false);
   const stale = error instanceof ApiError && error.status === 409;
   const expired = error instanceof ApiError && error.status === 401;
   const outcomeUncertain = Boolean(error && (!(error instanceof ApiError) || error.status === 0 || error.status >= 500));
 
   function beginEdit() {
-    setValues(ids.map(id => allocationInput(allocationFor(active, id))));
+    setDraftBeneficiaries(plan ? [...plan.beneficiaries] : []);
+    setNewBenName('');
+    setValues((plan ? plan.beneficiaries : []).map(person => allocationInput(allocationFor(active, person.id))));
     setFeedback(null);
     changeStep('edit');
+  }
+
+  function addDraftBeneficiary() {
+    const clean = newBenName.trim();
+    if (clean.length < 2) return;
+    const slug = clean.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24) || 'benef';
+    const nextId = `ben_${slug}_${Math.random().toString(36).slice(2, 6)}`;
+    setDraftBeneficiaries(current => [...current, { id: nextId, name: clean }]);
+    setValues(current => [...current, '10']);
+    setNewBenName('');
+  }
+
+  function removeDraftBeneficiary(index: number) {
+    if (editedBeneficiaries.length <= 1) return;
+    setDraftBeneficiaries(current => current.filter((_, i) => i !== index));
+    setValues(current => current.filter((_, i) => i !== index));
   }
 
   function review(event: FormEvent<HTMLFormElement>) {
@@ -126,7 +152,13 @@ export default function PlanWorkspace() {
     setBusy(true);
     setError(null);
     try {
-      const receipt = await activatePlan(plan.plan_id, plan.revision, allocations, requestKey);
+      const receipt = await activatePlan(
+        plan.plan_id,
+        plan.revision,
+        allocations,
+        requestKey,
+        beneficiariesChanged ? editedBeneficiaries : undefined,
+      );
       reloadPlan(receipt);
     } catch (problem) {
       setError(problem);
@@ -208,22 +240,54 @@ export default function PlanWorkspace() {
           </>}
           {step === 'edit' && <>
             <p className="eyebrow">Etapa 1 de 2</p>
-            <h2 id="step-title" ref={heading} tabIndex={-1}>Editar divisão</h2>
-            <p id="allocation-hint" className="muted">Atribua a cada beneficiário um percentual maior que zero. A soma deve ser 100%.</p>
+            <h2 id="step-title" ref={heading} tabIndex={-1}>Editar beneficiários e divisão</h2>
+            <p id="allocation-hint" className="muted">Adicione ou remova beneficiários e atribua um percentual maior que zero para cada pessoa. A soma deve ser 100%.</p>
             <form onSubmit={review}>
               <div className="editor-fields">
-                {plan.beneficiaries.map((person, index) => <div className="editor-row" key={person.id}>
+                {editedBeneficiaries.map((person, index) => <div className="editor-row" key={person.id}>
                   <label htmlFor={`allocation-${index}`}>{person.name}</label>
-                  <div className="input-wrap"><input id={`allocation-${index}`} inputMode="decimal" autoComplete="off" maxLength={7}
-                    aria-describedby="allocation-hint" value={values[index]} onChange={event => {
-                      const value = event.target.value;
-                      setValues(current => current.map((before, i) => i === index ? value : before));
-                    }} /><span aria-hidden="true">%</span></div>
+                  <div className="analyst-session-bar">
+                    <div className="input-wrap"><input id={`allocation-${index}`} inputMode="decimal" autoComplete="off" maxLength={7}
+                      aria-describedby="allocation-hint" value={values[index] ?? ''} onChange={event => {
+                        const value = event.target.value;
+                        setValues(current => current.map((before, i) => i === index ? value : before));
+                      }} /><span aria-hidden="true">%</span></div>
+                    {editedBeneficiaries.length > 1 && (
+                      <button
+                        type="button"
+                        className="button secondary compact-btn"
+                        onClick={() => removeDraftBeneficiary(index)}
+                      >
+                        Remover
+                      </button>
+                    )}
+                  </div>
                 </div>)}
+              </div>
+              <div className="subpanel">
+                <label className="select-label" htmlFor="new-beneficiary-name">Incluir novo beneficiário sintético</label>
+                <div className="analyst-session-bar">
+                  <input
+                    id="new-beneficiary-name"
+                    className="text-input"
+                    style={{ maxWidth: '18rem' }}
+                    placeholder="Ex.: Clara Almeida (fictício)"
+                    value={newBenName}
+                    onChange={e => setNewBenName(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="button secondary compact-btn"
+                    disabled={newBenName.trim().length < 2}
+                    onClick={addDraftBeneficiary}
+                  >
+                    + Adicionar
+                  </button>
+                </div>
               </div>
               <p className="editor-total" role="status">Total: <strong>{total === null ? 'Confira os percentuais' : formatPercent(total)}</strong></p>
               {!allocations && total === 10000 && <p className="muted small">Cada beneficiário precisa receber mais de 0%.</p>}
-              {allocations && !changed && <p className="muted small">Altere os percentuais para criar uma nova versão.</p>}
+              {allocations && !changed && <p className="muted small">Altere beneficiários ou percentuais para criar uma nova versão.</p>}
               <div className="actions"><button className="button secondary" type="button" onClick={() => changeStep('view')}>Cancelar</button>
                 <button className="button primary" disabled={!allocations || !changed} type="submit">Revisar alteração</button></div>
             </form>
@@ -232,7 +296,15 @@ export default function PlanWorkspace() {
             <p className="eyebrow">Etapa 2 de 2</p>
             <h2 id="step-title" ref={heading} tabIndex={-1}>Revisar nova divisão</h2>
             <p className="muted">Ao confirmar, a nova divisão passa a ser a instrução ativa de demonstração. A versão {active.number} continua disponível no histórico. Nenhuma cota é movimentada.</p>
-            <Comparison people={plan.beneficiaries} from={active} to={{ allocations }} toLabel="Nova divisão" />
+            <Comparison
+              people={[
+                ...plan.beneficiaries,
+                ...editedBeneficiaries.filter(b => !plan.beneficiaries.some(orig => orig.id === b.id)),
+              ]}
+              from={active}
+              to={{ allocations }}
+              toLabel="Nova divisão"
+            />
             <ErrorNotice error={error} />
             {outcomeUncertain && <p className="muted small">Não foi possível confirmar o resultado. Tente novamente com o mesmo pedido ou recarregue para conferir o plano.</p>}
             <div className="actions">

@@ -10,6 +10,7 @@ import {
   formatTokenAmount,
   getCustomPolicies,
   getMarket09Overview,
+  openCustomPolicyCase,
   proposeMarket09Match,
   settleMarket09Order,
   simulateCustomPolicy,
@@ -18,6 +19,7 @@ import type {
   CreateCustomPolicyInput,
   CustomPolicyCatalog,
   FxMarketOverview,
+  OpenedCustomCase,
   PolicySimulationComparison,
 } from './hard-level-api';
 import { shortHash } from './vault-api';
@@ -35,6 +37,7 @@ export default function MarketWorkspace() {
   const [catalog, setCatalog] = useState<CustomPolicyCatalog | null>(null);
   const [market, setMarket] = useState<FxMarketOverview | null>(null);
   const [comparison, setComparison] = useState<PolicySimulationComparison | null>(null);
+  const [openedCase, setOpenedCase] = useState<OpenedCustomCase | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -84,12 +87,33 @@ export default function MarketWorkspace() {
   }
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('tab') === 'market09') {
+      setTab('market09');
+    }
     const controller = new AbortController();
     void reloadAll(controller.signal).catch(err => {
       if (!controller.signal.aborted) setError(err);
     });
     return () => controller.abort();
   }, []);
+
+  async function handleOpenCustomCase(policyId: string, version: string) {
+    setBusy(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const created = await openCustomPolicyCase(policyId, version);
+      setOpenedCase(created);
+      setFeedback(
+        `Caso real aberto na fila do Analista sob ${created.policy_id}@${created.policy_version} (${created.outcome}). Clique no botão abaixo para inspecionar no Console Institucional.`,
+      );
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handlePublishPolicy(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -245,7 +269,21 @@ export default function MarketWorkspace() {
         </div>
       </section>
 
-      {feedback && <p className="notice success" role="status">{feedback}</p>}
+      {feedback && (
+        <div className="notice success" role="status">
+          <p>{feedback}</p>
+          {openedCase && (
+            <div className="actions" style={{ marginTop: '0.6rem' }}>
+              <Link className="button primary compact-btn" href={`/analista?case=${openedCase.case_id}`}>
+                Abrir Caso {openedCase.jurisdiction_code} real no Console Institucional →
+              </Link>
+              <Link className="button secondary compact-btn" href={`/guardiao?case=${openedCase.case_id}`}>
+                Confirmar 3º guardião no Portal ↗
+              </Link>
+            </div>
+          )}
+        </div>
+      )}
       <ErrorNotice error={error} />
 
       <div className={styles.tabBar} role="tablist" aria-label="Recursos do Nível Difícil">
@@ -514,7 +552,17 @@ export default function MarketWorkspace() {
                         <span className={styles.classTag}>País {item.jurisdiction_code}</span>
                       </div>
                       <p className="small muted">{item.policy.summary}</p>
-                      <span className={styles.hashCode}>SHA-256: {shortHash(item.policy.digest, 12, 8)}</span>
+                      <div className={styles.assetFoot}>
+                        <span className={styles.hashCode}>SHA-256: {shortHash(item.policy.digest, 12, 8)}</span>
+                        <button
+                          type="button"
+                          className="button primary compact-btn"
+                          disabled={busy}
+                          onClick={() => handleOpenCustomCase(item.policy.policy_id, item.policy.version)}
+                        >
+                          Abrir caso real no Analista →
+                        </button>
+                      </div>
                     </article>
                   ))}
                 </div>

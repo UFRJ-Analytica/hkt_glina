@@ -14,6 +14,7 @@ from app.db import (
     DemoCaseDecision,
     DemoCaseEvidence,
     DemoCaseGuardian,
+    DemoCustomPolicy,
     DemoGuardianConfirmation,
     DemoSession,
     DemoSuccessionCase,
@@ -240,6 +241,23 @@ def _holder_name(db: Session, case: DemoSuccessionCase) -> str:
     return session_plan(holder).holder_name
 
 
+def _resolve_custom_policy_override(
+    db: Session, case: DemoSuccessionCase
+) -> PolicyDefinition | None:
+    if case.policy_id in {POLICY_A_V1.policy_id, POLICY_B_V1.policy_id}:
+        return None
+    row = db.scalar(
+        select(DemoCustomPolicy).where(
+            DemoCustomPolicy.organization_id == case.organization_id,
+            DemoCustomPolicy.policy_id == case.policy_id,
+            DemoCustomPolicy.version == case.policy_version,
+        )
+    )
+    if row is None:
+        return None
+    return PolicyDefinition.model_validate(row.definition_json)
+
+
 def _build_governance_view(
     db: Session,
     case: DemoSuccessionCase,
@@ -252,7 +270,8 @@ def _build_governance_view(
 ) -> CaseGovernanceView:
     timestamp = now()
     facts = _build_facts(db, case)
-    evaluation = evaluate_policy_decision(facts, timestamp)
+    custom_override = _resolve_custom_policy_override(db, case)
+    evaluation = evaluate_policy_decision(facts, timestamp, policy_override=custom_override)
 
     if persist_evaluation:
         previous_status = case.case_status

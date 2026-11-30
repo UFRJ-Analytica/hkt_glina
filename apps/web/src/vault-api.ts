@@ -181,6 +181,20 @@ const contractStateSchema = z.object({
   privacy_guarantee: z.string(),
 });
 
+const liveCaseSyncSchema = z.object({
+  case_id: z.uuid(),
+  case_status: z.string(),
+  policy_id: z.string(),
+  policy_version: z.string(),
+  evidences_accepted: z.number().int(),
+  evidences_required: z.number().int(),
+  evidences_sealed: z.boolean(),
+  distinct_guardians_confirmed: z.number().int(),
+  disputed: z.boolean(),
+  revoked: z.boolean(),
+  settled: z.boolean(),
+});
+
 const vaultOverviewSchema = z.object({
   plan_id: z.uuid(),
   holder_name: z.string(),
@@ -191,6 +205,7 @@ const vaultOverviewSchema = z.object({
   ai_opinion: aiOpinionSchema,
   contract: contractStateSchema,
   blocks: z.array(chainBlockSchema),
+  live_case: liveCaseSyncSchema.nullable().optional(),
 });
 
 export type VaultOverview = z.infer<typeof vaultOverviewSchema>;

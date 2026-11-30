@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { CASE_STATUS_LABELS } from './decision-api';
 import { ErrorNotice } from './notice';
@@ -234,6 +235,26 @@ export default function BeneficiarySettlement() {
               ))}
             </tbody>
           </table>
+          {overview.receipt.kind === 'REDEMPTION' && overview.receipt.fx_market_wallet && (
+            <div className="notice info-notice" style={{ marginTop: '1rem' }}>
+              <strong>Integração Mercado de Câmbio Tokenizado (Desafio 09)</strong>
+              <p className="small" style={{ marginTop: '0.25rem' }}>
+                O resgate líquido de{' '}
+                <strong>
+                  {numberFmt.format(
+                    Math.round((overview.receipt.fx_market_credited_usd_t_cents ?? overview.receipt.net_amount * 100) / 100),
+                  )}{' '}
+                  USD-T
+                </strong>{' '}
+                foi creditado automaticamente na carteira aprovada <code>{overview.receipt.fx_market_wallet.slice(0, 10)}…{overview.receipt.fx_market_wallet.slice(-6)}</code>.
+              </p>
+              <div className="actions" style={{ marginTop: '0.6rem' }}>
+                <Link className="button primary compact-btn" href="/mercado?tab=market09">
+                  Converter saída USD-T → BRL-T no Mercado 09 →
+                </Link>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </section>

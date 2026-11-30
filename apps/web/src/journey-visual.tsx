@@ -26,7 +26,7 @@ export default function JourneyVisual() {
         </div>
         <div className={styles.splitLegend}>
           <span><i className={styles.legendDotPrimary} aria-hidden="true" /> Pedro · 60%</span>
-          <span><i className={styles.legendDotSecondary} aria-hidden="true" /> Sofia · 40%</span>
+          <span><i className={styles.legendDotSecondary} aria-hidden="true" /> Marina · 40%</span>
         </div>
       </div>
 

@@ -11,12 +11,18 @@ class Allocation(BaseModel):
     bps: Annotated[int, Field(strict=True, ge=1, le=10000)]
 
 
+class Beneficiary(BaseModel):
+    id: Annotated[str, Field(min_length=1, max_length=64)]
+    name: Annotated[str, Field(min_length=2, max_length=120)]
+
+
 class Activation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     expected_revision: Annotated[int, Field(strict=True, ge=1, le=2147483647)]
     allocations: Annotated[list[Allocation], Field(min_length=1, max_length=100)]
     expected_plan_id: UUID
+    beneficiaries: Annotated[list[Beneficiary], Field(min_length=1, max_length=20)] | None = None
 
     @model_validator(mode="after")
     def validate_allocations(self) -> Self:
@@ -24,12 +30,12 @@ class Activation(BaseModel):
             raise ValueError("beneficiary_id duplicado")
         if sum(item.bps for item in self.allocations) != 10000:
             raise ValueError("A soma deve ser de 10.000 bps")
+        if (
+            self.beneficiaries is not None
+            and len({b.id for b in self.beneficiaries}) != len(self.beneficiaries)
+        ):
+            raise ValueError("Beneficiário duplicado na lista.")
         return self
-
-
-class Beneficiary(BaseModel):
-    id: str
-    name: str
 
 
 class Position(BaseModel):

@@ -55,7 +55,7 @@ export default function VaultWorkspace() {
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
   const [pedroPct, setPedroPct] = useState('50');
-  const [sofiaPct, setSofiaPct] = useState('40');
+  const [marinaPct, setMarinaPct] = useState('40');
   const [thirdPct, setThirdPct] = useState('10');
 
   // Testnet Verification & Contract Simulator state
@@ -65,18 +65,31 @@ export default function VaultWorkspace() {
   const [simGuardians, setSimGuardians] = useState(2);
   const [simDisputed, setSimDisputed] = useState(false);
 
+  function syncSimulatorFromLiveCase(data: VaultOverview) {
+    if (!data.live_case) return;
+    setSimEvidence(data.live_case.evidences_sealed);
+    setSimGuardians(Math.min(3, data.live_case.distinct_guardians_confirmed));
+    setSimDisputed(data.live_case.disputed || data.live_case.revoked);
+  }
+
   useEffect(() => {
     const controller = new AbortController();
     async function bootstrap() {
       try {
         try {
           const data = await getVaultOverview(controller.signal);
-          if (!controller.signal.aborted) setVault(data);
+          if (!controller.signal.aborted) {
+            setVault(data);
+            syncSimulatorFromLiveCase(data);
+          }
         } catch (err) {
           if (!(err instanceof ApiError) || err.status !== 401) throw err;
           await startDemo();
           const data = await getVaultOverview(controller.signal);
-          if (!controller.signal.aborted) setVault(data);
+          if (!controller.signal.aborted) {
+            setVault(data);
+            syncSimulatorFromLiveCase(data);
+          }
         }
         const legal = await getLegalCorpus(undefined, controller.signal);
         if (!controller.signal.aborted) setCorpus(legal);
@@ -109,7 +122,7 @@ export default function VaultWorkspace() {
       setReference('Safe 0x9F2A...4C1E · 0.85 BTC + 12 ETH (fictício)');
       setNotes('Liberação condicionada ao contrato ContinuumSuccessionVault.');
       setPedroPct('50');
-      setSofiaPct('50');
+      setMarinaPct('50');
       setThirdPct('0');
       return;
     }
@@ -123,7 +136,7 @@ export default function VaultWorkspace() {
       setReference('Apólice #VGBL-9921-BR (fictícia)');
       setNotes('Art. 794 do Código Civil: não entra no cálculo da legítima de 50%.');
       setPedroPct('0');
-      setSofiaPct('0');
+      setMarinaPct('0');
       setThirdPct('100');
       return;
     }
@@ -137,14 +150,14 @@ export default function VaultWorkspace() {
     setReference('Matrícula RGI 77.501-SP (fictícia)');
     setNotes('Teste proposital para acionar a trava da legítima (<50% herdeiros necessários).');
     setPedroPct('0');
-    setSofiaPct('0');
+    setMarinaPct('0');
     setThirdPct('100');
   }
 
   const parsedPedro = Math.round((Number(pedroPct.replace(',', '.')) || 0) * 100);
-  const parsedSofia = Math.round((Number(sofiaPct.replace(',', '.')) || 0) * 100);
+  const parsedMarina = Math.round((Number(marinaPct.replace(',', '.')) || 0) * 100);
   const parsedThird = Math.round((Number(thirdPct.replace(',', '.')) || 0) * 100);
-  const allocTotalBps = parsedPedro + parsedSofia + parsedThird;
+  const allocTotalBps = parsedPedro + parsedMarina + parsedThird;
 
   async function handleCreateAsset(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -165,7 +178,7 @@ export default function VaultWorkspace() {
         notes,
         allocations: [
           { heir_id: 'pedro_almeida', bps: parsedPedro },
-          { heir_id: 'sofia_almeida', bps: parsedSofia },
+          { heir_id: 'marina_almeida', bps: parsedMarina },
           { heir_id: 'instituto_horizonte', bps: parsedThird },
         ],
       });
@@ -327,7 +340,7 @@ export default function VaultWorkspace() {
         <div className={styles.legitimaBox}>
           <div className={styles.legitimaHead}>
             <span>
-              Herdeiros necessários (Pedro + Sofia) na base inventariável:{' '}
+              Herdeiros necessários (Pedro + Marina) na base inventariável:{' '}
               <strong>{formatPercentBps(vault.legitima.necessary_heirs_share_bps)}</strong>
             </span>
             <span>Piso legal: 50% (CC arts. 1.845–1.846)</span>
@@ -631,12 +644,12 @@ export default function VaultWorkspace() {
                       </div>
                     </div>
                     <div>
-                      <span className="small muted">Sofia (Filha · Necessária)</span>
+                      <span className="small muted">Marina (Filha · Necessária)</span>
                       <div className="input-wrap">
                         <input
-                          aria-label="Percentual de Sofia Almeida"
-                          value={sofiaPct}
-                          onChange={e => setSofiaPct(e.target.value)}
+                          aria-label="Percentual de Marina Almeida"
+                          value={marinaPct}
+                          onChange={e => setMarinaPct(e.target.value)}
                         />
                         <span>%</span>
                       </div>
@@ -872,6 +885,27 @@ export default function VaultWorkspace() {
               <p className="muted small">
                 Configure as condições da rede abaixo e dispare uma chamada real à máquina de estados do contrato <code>ContinuumSuccessionVault</code> para testar quais travas passam ou revertem.
               </p>
+
+              {vault.live_case && (
+                <div className="notice info-notice" style={{ marginTop: '0.85rem' }}>
+                  <strong>Caso real conectado ({vault.live_case.case_status} · {vault.live_case.policy_id})</strong>
+                  <p className="small" style={{ marginTop: '0.2rem' }}>
+                    Evidências aceitas: {vault.live_case.evidences_accepted}/{vault.live_case.evidences_required} · Guardiões confirmados: {vault.live_case.distinct_guardians_confirmed}/3 · Contestação/Revogação: {vault.live_case.disputed || vault.live_case.revoked ? 'SIM' : 'NÃO'}
+                  </p>
+                  <div className="actions" style={{ marginTop: '0.55rem' }}>
+                    <button
+                      type="button"
+                      className="button secondary compact-btn"
+                      onClick={() => syncSimulatorFromLiveCase(vault)}
+                    >
+                      Sincronizar com estado real do caso
+                    </button>
+                    <Link className="button secondary compact-btn" href={`/analista?case=${vault.live_case.case_id}`}>
+                      Abrir caso no Analista ↗
+                    </Link>
+                  </div>
+                </div>
+              )}
 
               <div className={styles.toggleList}>
                 <label className={styles.toggleRow}>

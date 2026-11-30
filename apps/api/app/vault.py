@@ -13,7 +13,16 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.db import DemoChainBlock, DemoPortfolioAsset, DemoSession, DemoSuccessionCase
+from app.db import (
+    DemoCaseContestation,
+    DemoCaseEvidence,
+    DemoChainBlock,
+    DemoGuardianConfirmation,
+    DemoPortfolioAsset,
+    DemoSession,
+    DemoSettlementOrder,
+    DemoSuccessionCase,
+)
 from app.legal_corpus import (
     LegalArticleView,
     compute_merkle_root,
@@ -201,6 +210,20 @@ class ContractStateView(BaseModel):
     privacy_guarantee: str
 
 
+class LiveCaseSyncView(BaseModel):
+    case_id: UUID
+    case_status: str
+    policy_id: str
+    policy_version: str
+    evidences_accepted: int
+    evidences_required: int
+    evidences_sealed: bool
+    distinct_guardians_confirmed: int
+    disputed: bool
+    revoked: bool
+    settled: bool
+
+
 class VaultOverviewView(BaseModel):
     plan_id: UUID
     holder_name: str
@@ -211,6 +234,7 @@ class VaultOverviewView(BaseModel):
     ai_opinion: AiLegalOpinionView
     contract: ContractStateView
     blocks: list[ChainBlockView]
+    live_case: LiveCaseSyncView | None = None
 
 
 class AssetMerkleProofView(BaseModel):
@@ -271,8 +295,8 @@ DEFAULT_HEIRS: tuple[HeirProfileView, ...] = (
         is_minor=False,
     ),
     HeirProfileView(
-        heir_id="sofia_almeida",
-        name="Sofia Almeida",
+        heir_id="marina_almeida",
+        name="Marina Almeida",
         relationship="Filha · Herdeira necessária",
         is_necessary_heir=True,
         is_minor=False,
@@ -362,7 +386,10 @@ ASSET_CLASSES_CATALOG: tuple[AssetClassMeta, ...] = (
 _ASSET_CLASS_BY_CODE: dict[str, AssetClassMeta] = {
     meta.code: meta for meta in ASSET_CLASSES_CATALOG
 }
-_HEIR_BY_ID: dict[str, HeirProfileView] = {heir.heir_id: heir for heir in DEFAULT_HEIRS}
+_HEIR_BY_ID: dict[str, HeirProfileView] = {
+    **{heir.heir_id: heir for heir in DEFAULT_HEIRS},
+    "sofia_almeida": DEFAULT_HEIRS[1],
+}
 
 _SEED_ASSETS: tuple[dict[str, Any], ...] = (
     {
@@ -379,7 +406,7 @@ _SEED_ASSETS: tuple[dict[str, Any], ...] = (
         },
         "allocations": [
             {"heir_id": "pedro_almeida", "bps": 6000},
-            {"heir_id": "sofia_almeida", "bps": 4000},
+            {"heir_id": "marina_almeida", "bps": 4000},
         ],
     },
     {
@@ -396,7 +423,7 @@ _SEED_ASSETS: tuple[dict[str, Any], ...] = (
         },
         "allocations": [
             {"heir_id": "pedro_almeida", "bps": 5000},
-            {"heir_id": "sofia_almeida", "bps": 4000},
+            {"heir_id": "marina_almeida", "bps": 4000},
             {"heir_id": "instituto_horizonte", "bps": 1000},
         ],
     },
@@ -414,7 +441,7 @@ _SEED_ASSETS: tuple[dict[str, Any], ...] = (
         },
         "allocations": [
             {"heir_id": "pedro_almeida", "bps": 5000},
-            {"heir_id": "sofia_almeida", "bps": 5000},
+            {"heir_id": "marina_almeida", "bps": 5000},
         ],
     },
     {
@@ -431,7 +458,7 @@ _SEED_ASSETS: tuple[dict[str, Any], ...] = (
         },
         "allocations": [
             {"heir_id": "pedro_almeida", "bps": 7000},
-            {"heir_id": "sofia_almeida", "bps": 3000},
+            {"heir_id": "marina_almeida", "bps": 3000},
         ],
     },
     {
@@ -448,7 +475,7 @@ _SEED_ASSETS: tuple[dict[str, Any], ...] = (
         },
         "allocations": [
             {"heir_id": "pedro_almeida", "bps": 4000},
-            {"heir_id": "sofia_almeida", "bps": 4000},
+            {"heir_id": "marina_almeida", "bps": 4000},
             {"heir_id": "instituto_horizonte", "bps": 2000},
         ],
     },
@@ -465,7 +492,7 @@ _SEED_ASSETS: tuple[dict[str, Any], ...] = (
             "observacao": "Não entra no inventário nem consome a legítima obrigatória (CC art. 794).",
         },
         "allocations": [
-            {"heir_id": "sofia_almeida", "bps": 5000},
+            {"heir_id": "marina_almeida", "bps": 5000},
             {"heir_id": "instituto_horizonte", "bps": 5000},
         ],
     },
@@ -483,7 +510,7 @@ _SEED_ASSETS: tuple[dict[str, Any], ...] = (
         },
         "allocations": [
             {"heir_id": "pedro_almeida", "bps": 5000},
-            {"heir_id": "sofia_almeida", "bps": 5000},
+            {"heir_id": "marina_almeida", "bps": 5000},
         ],
     },
 )
@@ -1043,7 +1070,7 @@ def build_ai_legal_opinion(
             "marcada como `false` e o contrato reverterá qualquer tentativa de execução (`LEGITIMA_VIOLATED`)."
         )
         recommendations = [
-            f"Rebalanceie ao menos R$ {legitima.deficit_cents / 100:,.2f} de ativos inventariáveis para Pedro ou Sofia (herdeiros necessários).",
+            f"Rebalanceie ao menos R$ {legitima.deficit_cents / 100:,.2f} de ativos inventariáveis para Pedro ou Marina (herdeiros necessários).",
             "Alternativamente, utilize Previdência VGBL ou Seguro de Vida (CC art. 794) para destinações livres a terceiros fora do inventário.",
             "Após o ajuste, verifique novamente a cadeia Merkle e reexecute a simulação do contrato na Continuum Testnet.",
         ]
@@ -1125,6 +1152,55 @@ def _block_to_view(block: DemoChainBlock) -> ChainBlockView:
     )
 
 
+def _read_live_case_sync(db: Session, plan_id: UUID) -> LiveCaseSyncView | None:
+    case = db.scalar(select(DemoSuccessionCase).where(DemoSuccessionCase.plan_id == plan_id).limit(1))
+    if case is None:
+        return None
+    evidences = list(
+        db.scalars(select(DemoCaseEvidence).where(DemoCaseEvidence.case_id == case.id))
+    )
+    accepted_types = {e.document_type for e in evidences if e.review_status == "ACCEPTED"}
+    evidences_accepted = len(accepted_types)
+    evidences_required = 3
+    confirmations = list(
+        db.scalars(
+            select(DemoGuardianConfirmation).where(
+                DemoGuardianConfirmation.case_id == case.id,
+                DemoGuardianConfirmation.status == "ACTIVE",
+                DemoGuardianConfirmation.guardian_revision == case.guardian_revision,
+            )
+        )
+    )
+    distinct_guardians = len({c.person_id for c in confirmations})
+    open_disputes = db.scalar(
+        select(func.count(DemoCaseContestation.id)).where(
+            DemoCaseContestation.case_id == case.id,
+            DemoCaseContestation.status.in_(["OPEN", "UPHELD"]),
+        )
+    )
+    settled = (
+        db.scalar(
+            select(DemoSettlementOrder.id)
+            .where(DemoSettlementOrder.case_id == case.id)
+            .limit(1)
+        )
+        is not None
+    )
+    return LiveCaseSyncView(
+        case_id=case.id,
+        case_status=case.case_status,
+        policy_id=case.policy_id,
+        policy_version=case.policy_version,
+        evidences_accepted=evidences_accepted,
+        evidences_required=evidences_required,
+        evidences_sealed=case.evidences_verified_at is not None or evidences_accepted >= evidences_required,
+        distinct_guardians_confirmed=distinct_guardians,
+        disputed=bool((open_disputes or 0) > 0 or case.case_status == "DISPUTED"),
+        revoked=case.revoked_at is not None or case.case_status == "SUSPENDED",
+        settled=settled,
+    )
+
+
 def read_vault_overview(db: Session, session_row: DemoSession) -> VaultOverviewView:
     assets = ensure_vault_seeded_for_plan(db, session_row.plan_id)
     blocks = list(
@@ -1168,6 +1244,7 @@ def read_vault_overview(db: Session, session_row: DemoSession) -> VaultOverviewV
         ai_opinion=ai_opinion,
         contract=contract_state,
         blocks=[_block_to_view(b) for b in blocks],
+        live_case=_read_live_case_sync(db, session_row.plan_id),
     )
 
 

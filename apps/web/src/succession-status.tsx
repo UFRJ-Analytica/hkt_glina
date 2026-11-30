@@ -62,12 +62,20 @@ export default function SuccessionStatus({ event, token, onRefresh }: {
       <p className="muted">O caso de demonstração está vinculado à versão {event.plan_version} do plano.</p>
       {invitationPath ? (
         <>
+          <div className="notice info-notice" style={{ marginTop: '0.9rem' }}>
+            <p className="eyebrow">Caixa de entrada sigilosa · Descoberta sem vazamento</p>
+            <p className="small" style={{ marginTop: '0.3rem' }}>
+              <strong>Para:</strong> Pedro Almeida (beneficiário que não sabia da existência do investimento)<br />
+              <strong>Assunto:</strong> Comunicação reservada de planejamento sucessório — verificação necessária<br />
+              <strong>Corpo:</strong> &ldquo;Há um registro institucional reservado vinculado ao seu nome. Nenhum valor, custodiante ou outro beneficiário é revelado antes da conferência documental.&rdquo;
+            </p>
+          </div>
           <label className="select-label" htmlFor="private-link">Link privado de uso único</label>
           <input id="private-link" className="private-link" ref={link} readOnly value={`${window.location.origin}${invitationPath}`} onFocus={e => e.target.select()} />
-          <p className="muted small event-detail">Nenhuma mensagem foi enviada. Guarde ou copie o link antes de sair desta tela; o código não é exibido de novo.</p>
+          <p className="muted small event-detail">Nenhuma mensagem real foi enviada. Abra o convite diretamente em outra aba ou copie o link.</p>
           <div className="actions">
-            <button className="button primary" type="button" onClick={copyInvitation}>Copiar convite</button>
-            <a className="button secondary" href={invitationPath} target="_blank" rel="noopener noreferrer">Testar convite (nova aba)</a>
+            <a className="button primary" href={invitationPath} target="_blank" rel="noopener noreferrer">Abrir aviso como Pedro (nova aba) →</a>
+            <button className="button secondary" type="button" onClick={copyInvitation}>Copiar convite</button>
             <Link className="button secondary" href={`/analista?case=${event.case_id}`}>Console do analista</Link>
             <Link className="button secondary" href={`/guardiao?case=${event.case_id}`}>Portal do guardião</Link>
           </div>

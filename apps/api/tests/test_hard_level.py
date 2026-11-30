@@ -151,6 +151,53 @@ def test_custom_policy_c_crud_immutability_and_comparison(client: TestClient) ->
     assert rows["B-SUCCESSION"]["outcome"] == "PENDING"
     assert rows[policy_id]["outcome"] == "PENDING"
 
+    # Open a real case in the Analyst queue using the newly published declarative Country C policy
+    opened = client.post(
+        f"{CUSTOM_POLICIES}/open-case",
+        headers=DEMO,
+        json={"policy_id": policy_id, "version": "1.0.0"},
+    )
+    assert opened.status_code == 201
+    opened_body = opened.json()
+    assert opened_body["policy_id"] == policy_id
+    assert opened_body["outcome"] == "PENDING"
+    assert any(r["code"] == "INSUFFICIENT_DISTINCT_GUARDIANS" for r in opened_body["reasons"])
+
+    # Verify the Analyst Console sees and evaluates the real Country C case via the declarative engine
+    with TestClient(client.app) as clara:
+        assert clara.post(f"{ANALYST}/session", headers=DEMO, json={"profile": "analyst_clara"}).status_code == 201
+        gov = clara.get(f"{ANALYST}/cases/{opened_body['case_id']}/governance")
+        assert gov.status_code == 200
+        assert gov.json()["decision"]["policy_id"] == policy_id
+        assert gov.json()["decision"]["outcome"] == "PENDING"
+
+
+def test_holder_can_add_and_replace_beneficiaries_preserving_version_history(client: TestClient) -> None:
+    plan = start(client)
+    updated = client.post(
+        f"{BASE}/plans/demo/activate",
+        headers=headers(),
+        json={
+            "expected_plan_id": plan["plan_id"],
+            "expected_revision": plan["revision"],
+            "beneficiaries": [
+                {"id": plan["beneficiaries"][0]["id"], "name": plan["beneficiaries"][0]["name"]},
+                {"id": plan["beneficiaries"][1]["id"], "name": plan["beneficiaries"][1]["name"]},
+                {"id": "ben_clara_nova", "name": "Clara Almeida (Nova beneficiária)"},
+            ],
+            "allocations": [
+                {"beneficiary_id": plan["beneficiaries"][0]["id"], "bps": 5000},
+                {"beneficiary_id": plan["beneficiaries"][1]["id"], "bps": 3000},
+                {"beneficiary_id": "ben_clara_nova", "bps": 2000},
+            ],
+        },
+    )
+    assert updated.status_code == 200
+    body = updated.json()
+    assert len(body["beneficiaries"]) == 3
+    assert body["versions"][0]["number"] == plan["versions"][0]["number"] + 1
+    assert body["versions"][1]["status"] == "SUPERSEDED"
+
 
 def test_market09_blocks_unapproved_wallets_and_settles_atomically_once(
     client: TestClient,

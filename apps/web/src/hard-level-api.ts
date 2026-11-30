@@ -214,6 +214,34 @@ export function simulateCustomPolicy(input: {
   });
 }
 
+const openedCustomCaseSchema = z.object({
+  case_id: z.uuid(),
+  jurisdiction_code: z.string(),
+  policy_id: z.string(),
+  policy_version: z.string(),
+  holder_name: z.string(),
+  case_status: z.string(),
+  outcome: z.enum(['PENDING', 'BLOCKED', 'AUTHORIZED']),
+  reasons: z.array(
+    z.object({
+      code: z.string(),
+      rule_path: z.string(),
+      message: z.string(),
+      blocking: z.boolean(),
+    }),
+  ),
+});
+
+export type OpenedCustomCase = z.infer<typeof openedCustomCaseSchema>;
+
+export function openCustomPolicyCase(policyId: string, version: string) {
+  return fetchHard('/demo/policies/custom/open-case', openedCustomCaseSchema, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Continuum-Demo': '1' },
+    body: JSON.stringify({ policy_id: policyId, version }),
+  });
+}
+
 export function getMarket09Overview(signal?: AbortSignal) {
   return fetchHard('/demo/market09/overview', fxMarketOverviewSchema, { signal });
 }

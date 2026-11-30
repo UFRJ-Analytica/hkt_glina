@@ -25,6 +25,7 @@ export default function InvitationPortal() {
   const [verifiedData, setVerifiedData] = useState<VerifiedBeneficiaryState | null>(null);
   const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [vcPresented, setVcPresented] = useState(true);
   const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
@@ -128,9 +129,23 @@ export default function InvitationPortal() {
       </> : <p className="lead" role="status">Consultando acesso…</p>)}
       {stage === 'ready' && <>
         <p className="lead">Há uma comunicação reservada para você. Para proteger sua privacidade, nenhum detalhe do caso é exibido antes da conferência de identidade e vínculo.</p>
+        <div className="notice info-notice" style={{ marginTop: '1rem' }}>
+          <p className="eyebrow">Prova independente de identidade · W3C Verifiable Credential (Sintética)</p>
+          <p className="small" style={{ marginTop: '0.3rem' }}>
+            Para vincular este convite de uso único ao beneficiário indicado (sem biometria real), apresente a credencial verificável sintética da demonstração.
+          </p>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', marginTop: '0.6rem', fontWeight: 650, fontSize: '0.88rem' }}>
+            <input
+              type="checkbox"
+              checked={vcPresented}
+              onChange={e => setVcPresented(e.target.checked)}
+            />
+            Apresentar Credencial Verificável sintética (<code>did:continuum:demo:beneficiary</code>)
+          </label>
+        </div>
         <p className="muted small invitation-note">O convite só pode ser usado uma vez. Depois de abrir, volte neste mesmo navegador para retomar seu acesso.</p>
         <ErrorNotice error={error} />
-        <div className="actions"><button className="button primary" type="button" disabled={busy} onClick={openInvitation}>{busy ? 'Abrindo convite…' : 'Abrir meu convite'}</button></div>
+        <div className="actions"><button className="button primary" type="button" disabled={busy || !vcPresented} onClick={openInvitation}>{busy ? 'Validando credencial e abrindo…' : 'Apresentar credencial e abrir convite'}</button></div>
       </>}
       {stage === 'unavailable' && <>
         <p className="lead">Não foi possível abrir este convite. Ele pode estar incompleto, expirado ou já ter sido usado.</p>
@@ -158,8 +173,24 @@ export default function InvitationPortal() {
         </div>
         <div className="status-row">
           <span className="badge active">Evidências conferidas ({verifiedData.verification.accepted_evidences} de {verifiedData.verification.required_evidences})</span>
+          {verifiedData.verifiable_credential && (
+            <span className="badge active">✓ W3C VC verificada</span>
+          )}
           <span className="badge badge-demo">{originLabels[verifiedData.verification.origin_status]}</span>
         </div>
+        {verifiedData.verifiable_credential && (
+          <details className="notice info-notice" style={{ marginTop: '0.85rem' }}>
+            <summary style={{ cursor: 'pointer', fontWeight: 700 }}>
+              Credencial Verificável sintética (W3C VC v2) · Proof {verifiedData.verifiable_credential.proof_sha256.slice(0, 12)}…
+            </summary>
+            <dl className="meta-grid" style={{ marginTop: '0.65rem' }}>
+              <div><dt>Emissor (Issuer DID)</dt><dd><code>{verifiedData.verifiable_credential.issuer_did}</code></dd></div>
+              <div><dt>Titular (Subject DID)</dt><dd><code>{verifiedData.verifiable_credential.subject_did}</code></dd></div>
+              <div><dt>Assinatura SHA-256</dt><dd><code>{verifiedData.verifiable_credential.proof_sha256}</code></dd></div>
+            </dl>
+            <p className="small muted">{verifiedData.verifiable_credential.disclaimer}</p>
+          </details>
+        )}
         <p className="notice invitation-notice">Conferência documental concluída não significa autorização de pagamento. Compare abaixo as opções fictícias; a liquidação simulada só libera após autorização sem bloqueios.</p>
         <BeneficiarySettlement />
         <div className="actions">

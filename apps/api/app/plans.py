@@ -89,13 +89,22 @@ def activate_plan(db: Session, token: str | None, key: str, command: Activation)
         )
 
     plan = session_plan(session)
-    eligible = {beneficiary.id for beneficiary in plan.beneficiaries}
+    if command.beneficiaries is not None:
+        next_beneficiaries = [
+            b.model_copy(update={"name": b.name.strip()}) for b in command.beneficiaries
+        ]
+        eligible = {beneficiary.id for beneficiary in next_beneficiaries}
+    else:
+        next_beneficiaries = plan.beneficiaries
+        eligible = {beneficiary.id for beneficiary in plan.beneficiaries}
+
     submitted = {item.beneficiary_id for item in command.allocations}
     if submitted - eligible:
         raise PlanError(422, "UNKNOWN_BENEFICIARY", "Beneficiário desconhecido neste plano.")
     if eligible - submitted:
         raise PlanError(422, "INCOMPLETE_ALLOCATIONS", "Informe a alocação de cada beneficiário.")
 
+    plan.beneficiaries = next_beneficiaries
     plan.revision += 1
     plan.versions[0].status = "SUPERSEDED"
     plan.versions.insert(

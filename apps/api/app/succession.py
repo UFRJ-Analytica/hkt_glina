@@ -72,6 +72,18 @@ class BeneficiaryVerificationView(BaseModel):
     origin_status: Literal["NOT_CONSULTED", "SOURCE_VERIFIED", "SOURCE_REJECTED"]
 
 
+class SyntheticVerifiableCredentialView(BaseModel):
+    context: list[str]
+    credential_type: list[str]
+    issuer_did: str
+    subject_did: str
+    subject_name: str
+    case_id: UUID
+    verification_status: Literal["SYNTHETIC_VC_VERIFIED"] = "SYNTHETIC_VC_VERIFIED"
+    proof_sha256: str
+    disclaimer: str
+
+
 class BeneficiaryView(BaseModel):
     status: Literal["IDENTITY_PENDING", "VERIFIED"] = "IDENTITY_PENDING"
     case_id: UUID | None = None
@@ -79,6 +91,7 @@ class BeneficiaryView(BaseModel):
     beneficiary: BeneficiaryIdentityView | None = None
     allocation: BeneficiaryAllocationView | None = None
     verification: BeneficiaryVerificationView | None = None
+    verifiable_credential: SyntheticVerifiableCredentialView | None = None
 
 
 def now() -> datetime:
@@ -267,6 +280,11 @@ def read_beneficiary(db: Session, token: str | None) -> BeneficiaryView:
             if version is None or beneficiary is None or allocation is None:
                 raise PlanError(404, "ALLOCATION_NOT_FOUND", "Alocação indisponível.")
             unit_map = allocate_units(plan.position.units, version.allocations)
+            vc_subject_did = f"did:continuum:demo:beneficiary:{beneficiary.id}"
+            vc_issuer_did = f"did:continuum:demo:issuer:{case.organization_id}"
+            vc_proof = digest(
+                f"w3c-vc-v2|{vc_issuer_did}|{vc_subject_did}|{case.id}|{case.plan_version}|{beneficiary.name}"
+            )
             return BeneficiaryView(
                 status="VERIFIED",
                 case_id=case.id,
@@ -282,6 +300,19 @@ def read_beneficiary(db: Session, token: str | None) -> BeneficiaryView:
                     accepted_evidences=len(REQUIRED_DOCUMENT_TYPES),
                     required_evidences=len(REQUIRED_DOCUMENT_TYPES),
                     origin_status="NOT_CONSULTED",
+                ),
+                verifiable_credential=SyntheticVerifiableCredentialView(
+                    context=["https://www.w3.org/ns/credentials/v2"],
+                    credential_type=["VerifiableCredential", "SyntheticHeirIdentityCredential"],
+                    issuer_did=vc_issuer_did,
+                    subject_did=vc_subject_did,
+                    subject_name=beneficiary.name,
+                    case_id=case.id,
+                    proof_sha256=vc_proof,
+                    disclaimer=(
+                        "Credencial Verificável sintética inspirada no padrão W3C VC v2 (Guia 06). "
+                        "Atesta vínculo na demo sem substituir validação notarial ou judicial real."
+                    ),
                 ),
             )
     raise PlanError(401, "BENEFICIARY_SESSION_REQUIRED", "Abra um convite válido.")

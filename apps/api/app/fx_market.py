@@ -426,3 +426,23 @@ def settle_fx_order(
         db.add(entry)
     db.flush()
     return _order_to_view(db, order)
+
+
+def credit_fx_wallet_from_redemption(
+    db: Session,
+    *,
+    usd_t_units: int,
+    settlement_order_id: UUID,
+    timestamp: datetime,
+    wallet_address: str = PEDRO_WALLET,
+) -> DemoFxWallet:
+    """Credit a KYC-approved beneficiary wallet on Market 09 when Challenge 06 settles a redemption."""
+    ensure_fx_market_seeded(db)
+    wallet = _require_approved_wallet(db, wallet_address, lock=True)
+    credit_cents = int(usd_t_units) * 100
+    if credit_cents > 0:
+        wallet.usd_t_balance_cents += credit_cents
+        wallet.updated_at = timestamp
+        db.flush()
+    _ = settlement_order_id
+    return wallet

@@ -34,6 +34,20 @@ const beneficiaryVerifiedSchema = z.object({
     required_evidences: z.number().int().positive(),
     origin_status: z.enum(['NOT_CONSULTED', 'SOURCE_VERIFIED', 'SOURCE_REJECTED']),
   }),
+  verifiable_credential: z
+    .object({
+      context: z.array(z.string()),
+      credential_type: z.array(z.string()),
+      issuer_did: z.string(),
+      subject_did: z.string(),
+      subject_name: z.string(),
+      case_id: z.string(),
+      verification_status: z.literal('SYNTHETIC_VC_VERIFIED'),
+      proof_sha256: z.string(),
+      disclaimer: z.string(),
+    })
+    .nullable()
+    .optional(),
 });
 
 const beneficiarySchema = z.discriminatedUnion('status', [

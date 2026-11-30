@@ -65,11 +65,23 @@ export function getPlan(signal?: AbortSignal) {
   return request('/plans/demo', { signal });
 }
 
-export async function activatePlan(planId: string, revision: number, allocations: Allocation[], key: string): Promise<ActivationReceipt> {
+export async function activatePlan(
+  planId: string,
+  revision: number,
+  allocations: Allocation[],
+  key: string,
+  beneficiaries?: Plan['beneficiaries'],
+): Promise<ActivationReceipt> {
+  const bodyPayload: Record<string, unknown> = {
+    expected_plan_id: planId,
+    expected_revision: revision,
+    allocations,
+  };
+  if (beneficiaries) bodyPayload.beneficiaries = beneficiaries;
   const receipt = await request('/plans/demo/activate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Continuum-Demo': '1', 'Idempotency-Key': key },
-    body: JSON.stringify({ expected_plan_id: planId, expected_revision: revision, allocations }),
+    body: JSON.stringify(bodyPayload),
   });
   return { planId: receipt.plan_id, version: receipt.versions[0].number };
 }
