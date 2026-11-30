@@ -231,99 +231,107 @@ def test_concurrent_holder_revocation_contestation_and_settlement_never_double_e
     case_id = reported.json()["case_id"]
     inv_token = reported.json()["invitation_token"]
 
-    # Redeem beneficiary invitation
-    assert client.post(REDEEM, headers=DEMO, json={"token": inv_token}).status_code == 200
+    with TestClient(client.app) as pedro, TestClient(client.app) as clara:
+        assert pedro.post(REDEEM, headers=DEMO, json={"token": inv_token}).status_code == 200
 
-    # Accept all 3 evidences as analyst_clara
-    assert client.post(f"{ANALYST}/session", headers=DEMO, json={"profile": "analyst_clara"}).status_code == 201
-    detail = client.get(f"{ANALYST}/cases/{case_id}").json()
-    for ev in detail["evidences"]:
-        ext = client.post(f"{ANALYST}/cases/{case_id}/evidences/{ev['id']}/extract", headers=DEMO, json={})
-        assert ext.status_code == 200
-        fields = _confirmed_fields_for(ext.json())
-        rev = client.post(
-            f"{ANALYST}/cases/{case_id}/evidences/{ev['id']}/review",
-            headers=DEMO,
-            json={"decision": "ACCEPTED", "confirmed_fields": fields, "note": "Conferido"},
-        )
-        assert rev.status_code == 200
-
-    # Confirm 2/3 distinct guardians
-    for profile in ("guardian_a1", "guardian_a2"):
-        assert client.post(f"{GUARDIAN}/session", headers=DEMO, json={"profile": profile}).status_code == 201
-        g_case = client.get(f"{GUARDIAN}/cases/{case_id}").json()
-        conf = client.post(
-            f"{GUARDIAN}/cases/{case_id}/confirm",
-            headers=headers(),
-            json={
-                "expected_plan_version": g_case["plan_version"],
-                "expected_snapshot_digest": g_case["snapshot_digest"],
-                "note": "Confirmado",
-            },
-        )
-        assert conf.status_code == 200
-
-    # Open challenge window then advance clock past 60s so case becomes AUTHORIZED
-    assert client.post(f"{ANALYST}/cases/{case_id}/evaluate", headers=DEMO).status_code == 200
-    t1 = t0 + timedelta(seconds=65)
-    monkeypatch.setattr(decisions, "now", lambda: t1)
-    monkeypatch.setattr(settlement, "now", lambda: t1)
-    monkeypatch.setattr(succession, "now", lambda: t1)
-
-    eval_auth = client.post(f"{ANALYST}/cases/{case_id}/evaluate", headers=DEMO)
-    assert eval_auth.status_code == 200
-    assert eval_auth.json()["decision"]["execution_allowed"] is True
-
-    # Capture reviewed settlement quote before the race
-    ov = client.get(SETTLEMENT).json()
-    red_quote = next(q for q in ov["quotes"] if q["kind"] == "REDEMPTION")
-
-    # Race: holder revocation + analyst contestation + beneficiary settlement concurrently!
-    url = os.environ["TEST_DATABASE_URL"]
-    cookies = dict(client.cookies)
-
-    def run_holder_revoke() -> int:
-        with TestClient(create_app(database_url=url, demo_mode=True), cookies=cookies) as c:
-            resp = c.post(
-                f"{EVENT}/revoke",
-                headers=DEMO,
-                json={"reason": "Titular revogou instrução antes da liquidação."},
-            )
-            return resp.status_code
-
-    def run_contestation() -> int:
-        with TestClient(create_app(database_url=url, demo_mode=True), cookies=cookies) as c:
-            resp = c.post(
-                f"{ANALYST}/cases/{case_id}/contestations",
-                headers=DEMO,
-                json={"reason": "Contestação concorrente aberta durante validação."},
-            )
-            return resp.status_code
-
-    def run_settlement() -> int:
-        with TestClient(create_app(database_url=url, demo_mode=True), cookies=cookies) as c:
-            resp = c.post(
-                SETTLEMENT,
+        # Accept all 3 evidences as analyst_clara
+        assert clara.post(f"{ANALYST}/session", headers=DEMO, json={"profile": "analyst_clara"}).status_code == 201
+        detail = clara.get(f"{ANALYST}/cases/{case_id}").json()
+        for ev in detail["evidences"]:
+            rev = clara.post(
+                f"{ANALYST}/evidences/{ev['id']}/review",
                 headers=headers(),
                 json={
-                    "kind": "REDEMPTION",
-                    "destination_label": "Conta Pedro BR",
-                    "expected_decision_id": ov["decision_id"],
-                    "expected_quote_digest": red_quote["quote_digest"],
+                    "expected_revision": ev["revision"],
+                    "decision": "ACCEPTED",
+                    "confirmed_fields": _confirmed_fields_for(ev),
+                    "review_note": "Conferido.",
                 },
             )
-            return resp.status_code
+            assert rev.status_code == 200
 
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        f_rev = pool.submit(run_holder_revoke)
-        f_con = pool.submit(run_contestation)
-        f_set = pool.submit(run_settlement)
-        rev_status, con_status, set_status = f_rev.result(), f_con.result(), f_set.result()
+        # Confirm 2/3 distinct guardians
+        for profile in ("guardian_a1", "guardian_a2"):
+            with TestClient(client.app) as guardian:
+                assert guardian.post(f"{GUARDIAN}/session", headers=DEMO, json={"profile": profile}).status_code == 201
+                g_case = guardian.get(f"{GUARDIAN}/cases/{case_id}").json()
+                conf = guardian.post(
+                    f"{GUARDIAN}/cases/{case_id}/confirmations",
+                    headers=headers(),
+                    json={
+                        "expected_plan_version": g_case["plan_version"],
+                        "expected_snapshot_digest": g_case["snapshot_digest"],
+                        "note": "Confirmado",
+                    },
+                )
+                assert conf.status_code == 200
 
-    # Invariant: either settlement won BEFORE revocation/contestation (201 and revocation blocked 409)
-    # OR revocation/contestation won BEFORE settlement (settlement blocked 409). Never both!
-    if set_status == 201:
-        assert rev_status == 409
-    else:
-        assert set_status == 409
-        assert 200 in (rev_status, con_status) or 201 in (rev_status, con_status)
+        # Open challenge window then advance clock past 60s so case becomes AUTHORIZED
+        assert clara.post(f"{ANALYST}/cases/{case_id}/evaluate", headers=DEMO).status_code == 200
+        t1 = t0 + timedelta(seconds=65)
+        monkeypatch.setattr(decisions, "now", lambda: t1)
+        monkeypatch.setattr(settlement, "now", lambda: t1)
+        monkeypatch.setattr(succession, "now", lambda: t1)
+
+        eval_auth = clara.post(f"{ANALYST}/cases/{case_id}/evaluate", headers=DEMO)
+        assert eval_auth.status_code == 200
+        assert eval_auth.json()["decision"]["execution_allowed"] is True
+
+        # Capture reviewed settlement quote before the race
+        ov = pedro.get(SETTLEMENT).json()
+        red_quote = next(q for q in ov["quotes"] if q["kind"] == "REDEMPTION")
+
+        # Race: holder revocation + analyst contestation + beneficiary settlement concurrently!
+        url = os.environ["TEST_DATABASE_URL"]
+        holder_cookies = dict(client.cookies)
+        clara_cookies = dict(clara.cookies)
+        pedro_cookies = dict(pedro.cookies)
+
+        def run_holder_revoke() -> int:
+            with TestClient(create_app(database_url=url, demo_mode=True), cookies=holder_cookies) as c:
+                resp = c.post(
+                    f"{EVENT}/revoke",
+                    headers=DEMO,
+                    json={"reason": "Titular revogou instrução antes da liquidação."},
+                )
+                return resp.status_code
+
+        def run_contestation() -> int:
+            with TestClient(create_app(database_url=url, demo_mode=True), cookies=clara_cookies) as c:
+                resp = c.post(
+                    f"{ANALYST}/cases/{case_id}/contestations",
+                    headers=DEMO,
+                    json={
+                        "reason_code": "BENEFICIARY_DISPUTE",
+                        "description": "Contestação concorrente aberta durante validação.",
+                    },
+                )
+                return resp.status_code
+
+        def run_settlement() -> int:
+            with TestClient(create_app(database_url=url, demo_mode=True), cookies=pedro_cookies) as c:
+                resp = c.post(
+                    SETTLEMENT,
+                    headers=headers(),
+                    json={
+                        "kind": "REDEMPTION",
+                        "destination_label": "Conta Pedro BR",
+                        "expected_decision_id": ov["decision_id"],
+                        "expected_quote_digest": red_quote["quote_digest"],
+                    },
+                )
+                return resp.status_code
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            f_rev = pool.submit(run_holder_revoke)
+            f_con = pool.submit(run_contestation)
+            f_set = pool.submit(run_settlement)
+            rev_status, con_status, set_status = f_rev.result(), f_con.result(), f_set.result()
+
+        # Invariant: either settlement won BEFORE revocation/contestation (201 and revocation blocked 409)
+        # OR revocation/contestation won BEFORE settlement (settlement blocked 409). Never both!
+        if set_status == 201:
+            assert rev_status == 409
+        else:
+            assert set_status == 409
+            assert 200 in (rev_status, con_status) or 201 in (rev_status, con_status)
