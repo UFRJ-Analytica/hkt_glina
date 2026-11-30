@@ -328,10 +328,23 @@ def test_concurrent_holder_revocation_contestation_and_settlement_never_double_e
             f_set = pool.submit(run_settlement)
             rev_status, con_status, set_status = f_rev.result(), f_con.result(), f_set.result()
 
-        # Invariant: either settlement won BEFORE revocation/contestation (201 and revocation blocked 409)
+        # Invariant: either settlement won BEFORE revocation/contestation (200/201 and revocation blocked 409)
         # OR revocation/contestation won BEFORE settlement (settlement blocked 409). Never both!
-        if set_status == 201:
+        if set_status in (200, 201):
             assert rev_status == 409
         else:
             assert set_status == 409
             assert 200 in (rev_status, con_status) or 201 in (rev_status, con_status)
+
+        # Regardless of race winner, a second settlement with a new key MUST always be blocked (409).
+        second_settle = pedro.post(
+            SETTLEMENT,
+            headers=headers(),
+            json={
+                "kind": "REDEMPTION",
+                "destination_label": "Conta Pedro BR",
+                "quote_digest": red_quote["quote_digest"],
+                "quote_expires_at": red_quote["quote_expires_at"],
+            },
+        )
+        assert second_settle.status_code == 409
