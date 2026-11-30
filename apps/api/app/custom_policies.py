@@ -483,7 +483,9 @@ def open_custom_policy_case(
         policy_version=policy_def.version,
         has_minor=False,
         plan_version=1,
+        plan_revision=1,
         beneficiary_id="ben_lucas_c",
+        report_key=uuid4(),
         invitation_digest=digest(token_urlsafe(32)),
         invitation_expires_at=timestamp + timedelta(days=30),
         reported_at=timestamp,
@@ -493,10 +495,13 @@ def open_custom_policy_case(
 
     evidences = attach_synthetic_evidences(db, case, plan, timestamp)
     for ev in evidences:
+        ev.extraction_status = "EXTRACTED"
         ev.review_status = "ACCEPTED"
         ev.reviewed_by = "analyst_clara"
+        ev.reviewed_by_name = "Clara Nogueira · Conferência inicial"
         ev.reviewed_at = timestamp
         ev.review_note = "Evidência sintética conferida para caso declarativo."
+        ev.revision = 2
 
     for person_id, display_name in DEFAULT_FAMILY_A_GUARDIANS:
         db.add(
@@ -508,7 +513,7 @@ def open_custom_policy_case(
                 display_name=display_name,
                 status="ACTIVE",
                 assigned_revision=1,
-                created_at=timestamp,
+                assigned_at=timestamp,
             )
         )
     # Seed 2 distinct guardian confirmations so 3/3 policies demonstrably wait for the 3rd guardian!
