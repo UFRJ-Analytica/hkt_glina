@@ -719,6 +719,7 @@ def ensure_vault_seeded_for_plan(db: Session, plan_id: UUID) -> list[DemoPortfol
         created_assets.append(row)
 
     db.flush()
+    created_assets.sort(key=lambda a: (a.created_at, a.id))
     merkle_root = compute_merkle_root([item.leaf_hash for item in created_assets])
     legitima = analyze_legitima(created_assets)
 
@@ -1272,7 +1273,10 @@ def remove_vault_asset(
     db.delete(target)
     db.flush()
 
-    remaining = [a for a in assets if a.id != asset_id]
+    remaining = sorted(
+        (a for a in assets if a.id != asset_id),
+        key=lambda a: (a.created_at, a.id),
+    )
     new_root = compute_merkle_root([a.leaf_hash for a in remaining])
     corpus_root = get_legal_corpus_view().corpus_merkle_root
     legitima = analyze_legitima(remaining)
