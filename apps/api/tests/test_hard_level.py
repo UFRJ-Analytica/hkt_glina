@@ -532,3 +532,70 @@ def test_fast_forward_window_and_portability_credits_market09_and_dynamic_minor_
         assert pedro_wallet["demo_cc_units_balance"] >= port_quote["units"]
         assert mkt["economic_comparison"] is not None
         assert len(mkt["economic_comparison"]["scenarios"]) == 3
+
+
+def test_session_reset_invite_reissue_and_guardian_divergence_suspends_case(
+    client: TestClient,
+) -> None:
+    """Verify isolated demo reset, one-time invite rotation, and guardian divergence -> DISPUTED."""
+    plan1 = start(client)
+    reset_resp = client.post(f"{BASE}/demo/session/reset", headers=DEMO)
+    assert reset_resp.status_code == 201
+    plan2 = reset_resp.json()
+    assert plan2["plan_id"] != plan1["plan_id"]
+
+    # Report event on fresh session -> get initial invite token
+    reported = client.post(
+        EVENT,
+        headers=headers(),
+        json={"expected_plan_id": plan2["plan_id"], "expected_revision": plan2["revision"]},
+    )
+    assert reported.status_code == 201
+    case_id = reported.json()["case_id"]
+    old_token = reported.json()["invitation_token"]
+
+    # Reissue invitation -> revokes old token, mints fresh working token
+    reissued = client.post(f"{EVENT}/reissue-invitation", headers=DEMO)
+    assert reissued.status_code == 200
+    new_token = reissued.json()["invitation_token"]
+    assert new_token and new_token != old_token
+
+    with TestClient(client.app) as pedro:
+        assert pedro.post(REDEEM, headers=DEMO, json={"token": old_token}).status_code == 404
+        assert pedro.post(REDEEM, headers=DEMO, json={"token": new_token}).status_code == 200
+
+    # Unassigned outsider guardian cannot report divergence (403)
+    with TestClient(client.app) as outsider:
+        assert (
+            outsider.post(
+                f"{GUARDIAN}/session", headers=DEMO, json={"profile": "guardian_outsider"}
+            ).status_code
+            == 201
+        )
+        denied = outsider.post(
+            f"{GUARDIAN}/cases/{case_id}/contestations",
+            headers=DEMO,
+            json={
+                "reason_code": "HOLDER_ALIVE_SUSPECTED",
+                "description": "Tentativa externa não autorizada.",
+            },
+        )
+        assert denied.status_code == 403
+        assert denied.json()["code"] == "GUARDIAN_NOT_ASSIGNED"
+
+    # Active guardian A1 reports divergence -> immediately suspends case to DISPUTED
+    with TestClient(client.app) as g1:
+        assert (
+            g1.post(f"{GUARDIAN}/session", headers=DEMO, json={"profile": "guardian_a1"}).status_code
+            == 201
+        )
+        div = g1.post(
+            f"{GUARDIAN}/cases/{case_id}/contestations",
+            headers=DEMO,
+            json={
+                "reason_code": "HOLDER_ALIVE_SUSPECTED",
+                "description": "Falei com o titular ontem; suspender imediatamente.",
+            },
+        )
+        assert div.status_code == 201
+        assert div.json()["case_status"] == "DISPUTED"

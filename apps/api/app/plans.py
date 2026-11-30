@@ -51,6 +51,15 @@ def start_session(db: Session, raw_token: str | None) -> tuple[str, DemoSession]
     if raw_token is not None and (current := find_session(db, raw_token)) is not None:
         return raw_token, current
 
+    return _create_fresh_session(db)
+
+
+def reset_session(db: Session) -> tuple[str, DemoSession]:
+    """Create a brand-new isolated demo session for this browser without affecting other users."""
+    return _create_fresh_session(db)
+
+
+def _create_fresh_session(db: Session) -> tuple[str, DemoSession]:
     template = db.get(DemoTemplate, "augusto")
     if template is None:
         raise PlanError(503, "DEMO_NOT_SEEDED", "Os dados sintéticos não foram inicializados.")

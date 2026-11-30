@@ -124,3 +124,50 @@ test('replaceCaseGuardian chama rota oficial do analista e market09 aceita demo_
     globalThis.fetch = originalFetch;
   }
 });
+
+test('reportGuardianDivergence envia POST para contestations do guardião', async () => {
+  const { reportGuardianDivergence } = await import('../src/guardian-api.ts');
+  const originalFetch = globalThis.fetch;
+  let seenUrl = '';
+  let seenMethod = '';
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    seenUrl = String(input);
+    seenMethod = init?.method ?? '';
+    return new Response(
+      JSON.stringify({
+        case_id: '11111111-1111-4111-8111-111111111111',
+        organization_id: 'org_continuum_br',
+        holder_name: 'Augusto Almeida',
+        plan_version: 1,
+        case_status: 'DISPUTED',
+        guardian_revision: 1,
+        snapshot_digest: 'b'.repeat(64),
+        quorum_threshold: 2,
+        eligible_guardians_count: 3,
+        active_confirmations_count: 0,
+        quorum_reached: false,
+        quorum_reached_at: null,
+        authorization_granted: false,
+        current_actor_assigned: true,
+        current_actor_confirmed: false,
+        guardians: [],
+        confirmations: [],
+        privacy_notice: 'Privado',
+        quorum_notice: 'Suspenso',
+      }),
+      { status: 201, headers: { 'Content-Type': 'application/json' } },
+    );
+  }) as typeof fetch;
+
+  try {
+    const res = await reportGuardianDivergence('11111111-1111-4111-8111-111111111111', {
+      reason_code: 'HOLDER_ALIVE_SUSPECTED',
+      description: 'Titular ativo; suspender.',
+    });
+    assert.equal(res.case_status, 'DISPUTED');
+    assert.equal(seenMethod, 'POST');
+    assert.equal(seenUrl, '/api/v1/demo/guardian/cases/11111111-1111-4111-8111-111111111111/contestations');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

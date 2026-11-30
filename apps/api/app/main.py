@@ -87,6 +87,7 @@ from app.guardians import (
     GuardianCaseDetailView,
     GuardianCaseSummaryView,
     GuardianConfirmationCommand,
+    GuardianDivergenceCommand,
     GuardianProfileView,
     GuardianSessionStart,
     ReplaceGuardianCommand,
@@ -96,6 +97,7 @@ from app.guardians import (
     load_guardian_session,
     read_guardian_case,
     replace_case_guardian,
+    report_guardian_divergence,
     start_guardian_session,
     submit_guardian_confirmation,
 )
@@ -113,7 +115,14 @@ from app.ops import (
     read_ops_overview,
     start_ops_session,
 )
-from app.plans import PlanError, activate_plan, load_session, session_plan, start_session
+from app.plans import (
+    PlanError,
+    activate_plan,
+    load_session,
+    reset_session,
+    session_plan,
+    start_session,
+)
 from app.schemas import Activation, ErrorResponse, Plan
 from app.settlement import (
     BeneficiarySettlementOverview,
@@ -134,6 +143,7 @@ from app.succession import (
     read_beneficiary,
     read_case,
     redeem_invitation,
+    reissue_invitation,
     report_case,
     revoke_case_by_holder,
 )
@@ -249,6 +259,32 @@ def create_app(
     ) -> Plan:
         with db.begin():
             active_token, session = start_session(db, token)
+            plan = session_plan(session)
+            expires_at = session.expires_at
+        response.set_cookie(
+            COOKIE,
+            active_token,
+            max_age=max(0, int((expires_at - datetime.now(UTC)).total_seconds())),
+            httponly=True,
+            secure=secure_cookie,
+            samesite="strict",
+            path="/api/v1",
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return plan
+
+    @app.post(
+        "/api/v1/demo/session/reset",
+        status_code=201,
+        responses=failures,
+        dependencies=[Depends(require_demo_header)],
+    )
+    def reset_demo(
+        response: Response,
+        db: DatabaseSession,
+    ) -> Plan:
+        with db.begin():
+            active_token, session = reset_session(db)
             plan = session_plan(session)
             expires_at = session.expires_at
         response.set_cookie(
@@ -795,6 +831,24 @@ def create_app(
         return detail
 
     @app.post(
+        "/api/v1/demo/guardian/cases/{case_id}/contestations",
+        status_code=201,
+        responses=case_failures,
+        dependencies=[Depends(require_demo_header)],
+    )
+    def post_guardian_divergence(
+        case_id: UUID,
+        command: GuardianDivergenceCommand,
+        response: Response,
+        db: DatabaseSession,
+        token: Annotated[str | None, Cookie(alias=GUARDIAN_COOKIE)] = None,
+    ) -> GuardianCaseDetailView:
+        with db.begin():
+            detail = report_guardian_divergence(db, token, case_id, command)
+        response.headers["Cache-Control"] = "no-store"
+        return detail
+
+    @app.post(
         "/api/v1/demo/ops/session",
         status_code=201,
         responses=failures,
@@ -1006,6 +1060,21 @@ def create_app(
     ) -> CaseView:
         with db.begin():
             result = revoke_case_by_holder(db, token, command)
+        response.headers["Cache-Control"] = "no-store"
+        return result
+
+    @app.post(
+        "/api/v1/demo/succession-event/reissue-invitation",
+        responses=case_failures,
+        dependencies=[Depends(require_demo_header)],
+    )
+    def post_reissue_invitation(
+        response: Response,
+        db: DatabaseSession,
+        token: Annotated[str | None, Cookie(alias=COOKIE)] = None,
+    ) -> CaseReport:
+        with db.begin():
+            result = reissue_invitation(db, token)
         response.headers["Cache-Control"] = "no-store"
         return result
 

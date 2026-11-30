@@ -5,12 +5,12 @@ import { usePathname } from 'next/navigation';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Início' },
-  { href: '/cofre', label: 'Cofre & Testnet' },
-  { href: '/plano', label: 'Titular' },
+  { href: '/cofre', label: 'Patrimônio' },
+  { href: '/plano', label: 'Plano' },
   { href: '/analista', label: 'Institucional' },
   { href: '/guardiao', label: 'Guardião' },
-  { href: '/mercado', label: 'País C & Mercado 09' },
-  { href: '/operacao', label: 'Operação' },
+  { href: '/mercado', label: 'Mercado & Regras' },
+  { href: '/evidencias', label: 'Evidências' },
 ];
 
 export default function SiteHeader() {

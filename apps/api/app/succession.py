@@ -372,3 +372,47 @@ def revoke_case_by_holder(
     )
     db.flush()
     return case_view(case)
+
+
+def reissue_invitation(db: Session, holder_token: str | None) -> CaseReport:
+    """Safely rotate the one-time invitation token, revoking any previous unredeemed link."""
+    session = load_session(db, holder_token, lock=True)
+    case = db.scalar(
+        select(DemoSuccessionCase)
+        .where(DemoSuccessionCase.plan_id == session.plan_id)
+        .with_for_update()
+    )
+    if case is None:
+        raise PlanError(404, "CASE_NOT_FOUND", "Nenhum evento sucessório foi comunicado para este plano.")
+    if case.revoked_at is not None or case.case_status == "SUSPENDED":
+        raise PlanError(409, "PLAN_REVOKED", "Não é possível reemitir convite para um caso suspenso ou revogado.")
+    if case.redeemed_at is not None:
+        raise PlanError(
+            409,
+            "INVITATION_ALREADY_REDEEMED",
+            "O convite já foi utilizado pelo beneficiário; reemissão bloqueada.",
+        )
+
+    timestamp = now()
+    prev_status = "EXPIRED" if case.invitation_expires_at <= timestamp else "PENDING"
+    new_token = token_urlsafe(32)
+    case.invitation_digest = digest(new_token)
+    case.invitation_expires_at = timestamp + INVITATION_LIFETIME
+
+    db.add(
+        DemoAuditEvent(
+            id=uuid4(),
+            organization_id=case.organization_id,
+            case_id=case.id,
+            actor_id=f"holder:{str(session.plan_id)[:8]}",
+            actor_role="HOLDER",
+            action="INVITATION_REISSUED",
+            previous_state=prev_status,
+            new_state="PENDING",
+            policy_version=case_policy_tag(case),
+            correlation_id=str(uuid4()),
+            created_at=timestamp,
+        )
+    )
+    db.flush()
+    return CaseReport(**case_view(case).model_dump(), invitation_token=new_token)

@@ -7,9 +7,9 @@ const perspectives = [
   {
     href: '/analista',
     tag: '/analista',
-    badge: 'PT-BR · EN',
+    badge: 'B2B · PT-BR & EN',
     label: 'Console institucional',
-    detail: 'Confira documentos lado a lado, destaque trechos extraídos e compare as decisões dos casos A e B.',
+    detail: 'Confira documentos lado a lado, compare decisões A/B/C, gerencie contestações e substitua guardiões.',
     tone: 'lavender',
   },
   {
@@ -17,15 +17,39 @@ const perspectives = [
     tag: '/guardiao',
     badge: 'Quórum 2/3',
     label: 'Portal do guardião',
-    detail: 'Confirme o evento sucessório por pessoas distintas sem acessar valores ou detalhes do patrimônio.',
+    detail: 'Confirme o evento por pessoas distintas ou reporte divergência para suspender imediatamente o caso.',
     tone: 'white',
+  },
+  {
+    href: '/mercado',
+    tag: '/mercado',
+    badge: 'País C · Mercado 09',
+    label: 'Regras & Mercado 09',
+    detail: 'Publique novas jurisdições sem código e compare a regra econômica aberta de portabilidade vs. resgate DvP.',
+    tone: 'lavender',
+  },
+  {
+    href: '/evidencias',
+    tag: '/evidencias',
+    badge: 'Provas ao vivo',
+    label: 'Verification Lab',
+    detail: 'Execute 5 provas reais contra a API, contrato Solidity Testnet e allowlist KYC (403) sem dados fabricados.',
+    tone: 'mint',
   },
   {
     href: '/operacao',
     tag: '/operacao',
     badge: 'Zero PII',
     label: 'Operação Continuum',
-    detail: 'Monitore fila de exceções, regras A/B e fallback manual sem abrir documentos privados da família.',
+    detail: 'Monitore fila de exceções, fallback técnico real e eventos correlacionados sem abrir documentos da família.',
+    tone: 'white',
+  },
+  {
+    href: '/convite',
+    tag: '/convite',
+    badge: 'W3C VC · Privado',
+    label: 'Acesso do beneficiário',
+    detail: 'Retome um convite privado, acompanhe etapas em linguagem clara e escolha portabilidade ou resgate.',
     tone: 'mint',
   },
 ] as const;
@@ -37,27 +61,31 @@ export default function Home() {
         <div className={styles.intro}>
           <span className={styles.heroPill}>
             <span className={styles.heroPillDot} aria-hidden="true" />
-            Planejamento sucessório internacional
+            Infraestrutura B2B2C de continuidade patrimonial
           </span>
           <h1 id="intro-title">
-            Um investimento no exterior.{' '}
-            <span className={styles.gradientText}>Um legado para a família.</span>
+            O patrimônio que você construiu{' '}
+            <span className={styles.gradientText}>deve continuar protegido.</span>
           </h1>
           <p className="lead">
-            Pedro não sabia que era beneficiário. Acompanhe como ele recebe um convite privado de uso único, descobre apenas a sua parcela após a conferência documental e chega a um recibo simulado.
+            Organize ativos no Brasil e no exterior, indique guardiões de confiança e prepare a transmissão segura para seus herdeiros — com descoberta privada para quem não sabia do investimento e controle institucional auditável.
           </p>
           <div className={styles.heroActions}>
             <Link className={`button primary ${styles.heroPrimary}`} href="/cofre">
-              Abrir Cofre Multi-Ativo &amp; Testnet <span aria-hidden="true">→</span>
+              Acessar meu patrimônio <span aria-hidden="true">→</span>
+            </Link>
+            <Link className={`button secondary ${styles.heroSecondary}`} href="/convite">
+              Recebi uma comunicação de legado
             </Link>
             <a className={`button secondary ${styles.heroSecondary}`} href="#roteiro">
-              Roteiro guiado <span aria-hidden="true">↓</span>
+              Explorar demo Glina <span aria-hidden="true">↓</span>
             </a>
           </div>
           <div className={styles.trustRow}>
             <span className={styles.trustChip}>Sem cadastro</span>
             <span className={styles.trustChip}>Dados 100% fictícios</span>
             <span className={styles.trustChip}>Sem efeitos jurídicos ou financeiros</span>
+            <span className={styles.trustChip}>Não substitui cartório ou custódia real</span>
           </div>
         </div>
         <JourneyVisual />
@@ -175,26 +203,72 @@ export default function Home() {
         </p>
       </section>
 
+      <section className={`site-width ${styles.section}`} aria-labelledby="b2b2c-title">
+        <div className={styles.sectionHeader}>
+          <p className="eyebrow">Modelo comercial B2B2C · Para instituições financeiras</p>
+          <h2 className={styles.sectionTitle} id="b2b2c-title" tabIndex={-1}>
+            Por que instituições adotam o Continuum
+          </h2>
+          <p className={`muted ${styles.sectionLead}`}>
+            Famílias vivem sucessão poucas vezes; gestoras internacionais, corretoras e emissores tokenizados administram novos investidores, alterações de beneficiários e espólios todos os meses.
+          </p>
+        </div>
+
+        <div className={styles.limitsGrid}>
+          <article className={`${styles.limitsCard} ${styles.limitsTech}`}>
+            <span className={styles.stepPill}>Primeiro comprador · B2B</span>
+            <h3>Gestoras, corretoras e emissores tokenizados</h3>
+            <ul className={styles.limitsList}>
+              <li><strong>Retenção de patrimônio entre gerações:</strong> evita que herdeiros resgatem tudo por desorganização ou falta de suporte cross-border.</li>
+              <li><strong>Redução de retrabalho operacional:</strong> dossiês bilíngues PT-BR/EN estruturados, fila de analistas e motor de políticas sem reprogramar.</li>
+              <li><strong>Receita SaaS/API previsível:</strong> licença institucional e cobrança por processo (sem comissão sobre herança nem custódia própria).</li>
+            </ul>
+          </article>
+
+          <article className={`${styles.limitsCard} ${styles.limitsLaw}`}>
+            <span className={styles.stepPill}>Experiência final · B2C</span>
+            <h3>Titulares, herdeiros e guardiões</h3>
+            <ul className={styles.limitsList}>
+              <li><strong>Titular:</strong> organiza patrimônio multi-ativo, valida legítima de 50% (CC art. 1.846) e revoga instruções a qualquer momento.</li>
+              <li><strong>Beneficiário:</strong> descobre sua parcela com privacidade e linguagem acolhedora, sem precisar entender blockchain.</li>
+              <li><strong>Guardião:</strong> confirma fatos independentemente sem ver valores — e pode reportar divergência para suspender imediatamente.</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
       <nav className={`site-width ${styles.section}`} aria-labelledby="perspectivas">
         <div className={styles.sectionHeader}>
-          <p className="eyebrow">Modo livre · Perfis e consoles</p>
+          <p className="eyebrow">Modo Demonstração Hacklab Glina · Acesso direto para a banca</p>
           <h2 className={styles.sectionTitle} id="perspectivas" tabIndex={-1}>
-            Explore cada perspectiva do ecossistema
+            Explore cada perfil e o laboratório de evidências
           </h2>
         </div>
 
         <ul className={styles.profiles}>
           <li>
-            <a className={`${styles.profileCard} ${styles.profileToneViolet}`} href="#roteiro">
+            <Link className={`${styles.profileCard} ${styles.profileToneViolet}`} href="/plano">
               <div className={styles.profileTop}>
-                <span className={styles.profileBadge}>Versões · Convite</span>
+                <span className={styles.profileBadge}>Versões · Reset Demo</span>
                 <span className={styles.profileRoute}>/plano</span>
               </div>
               <strong>
-                Titular <span aria-hidden="true">↑</span>
+                Área do titular <span aria-hidden="true">↗</span>
               </strong>
-              <p>Revise a divisão de cotas, compare versões imutáveis e inicie a jornada do caso.</p>
-            </a>
+              <p>Revise beneficiários, compare versões imutáveis, comunique o evento ou reinicie sua sessão isolada.</p>
+            </Link>
+          </li>
+          <li>
+            <Link className={`${styles.profileCard} ${styles.profileToneLavender}`} href="/cofre">
+              <div className={styles.profileTop}>
+                <span className={styles.profileBadge}>7 Classes · ITCMD · Solidity</span>
+                <span className={styles.profileRoute}>/cofre</span>
+              </div>
+              <strong>
+                Cofre Multi-Ativo &amp; Testnet <span aria-hidden="true">↗</span>
+              </strong>
+              <p>Cadastre ativos e menores de idade, valide a legítima brasileira e teste provas Merkle na Testnet.</p>
+            </Link>
           </li>
           {perspectives.map(({ href, tag, badge, label, detail, tone }) => (
             <li key={href}>

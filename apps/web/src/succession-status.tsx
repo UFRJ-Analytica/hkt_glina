@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import { CASE_STATUS_LABELS } from './decision-api';
 import { revokeCaseByHolder } from './hard-level-api';
 import { ErrorNotice } from './notice';
+import { reissueSuccessionInvitation } from './succession-api';
 import type { SuccessionEvent } from './succession-api';
 
 const invitationStatus: Record<SuccessionEvent['invitation_status'], string> = {
@@ -22,7 +23,24 @@ export default function SuccessionStatus({ event, token, onRefresh }: {
   const [revoking, setRevoking] = useState(false);
   const [revokeError, setRevokeError] = useState<unknown>(null);
   const [revokeDone, setRevokeDone] = useState('');
-  const invitationPath = token ? `/convite#${token}` : null;
+  const [reissuedToken, setReissuedToken] = useState<string | null>(null);
+  const [reissuing, setReissuing] = useState(false);
+  const effectiveToken = reissuedToken ?? token;
+  const invitationPath = effectiveToken ? `/convite#${effectiveToken}` : null;
+
+  async function handleReissueInvitation() {
+    setReissuing(true);
+    setRevokeError(null);
+    try {
+      const result = await reissueSuccessionInvitation();
+      setReissuedToken(result.invitation_token);
+      setCopyFeedback('Novo convite privado gerado. O link anterior foi revogado.');
+    } catch (err) {
+      setRevokeError(err);
+    } finally {
+      setReissuing(false);
+    }
+  }
 
   async function copyInvitation() {
     if (!link.current) return;
@@ -83,8 +101,19 @@ export default function SuccessionStatus({ event, token, onRefresh }: {
         </>
       ) : (
         <>
-          {event.invitation_status === 'PENDING' && <p className="muted small event-detail">Use o link obtido na comunicação. Por privacidade, o código não fica disponível nesta tela após sair ou recarregar.</p>}
+          {event.invitation_status === 'PENDING' && <p className="muted small event-detail">Use o link obtido na comunicação. Por privacidade, o código não fica disponível nesta tela após sair ou recarregar — se precisar, reemita abaixo (o link anterior será revogado).</p>}
+          {event.invitation_status === 'EXPIRED' && <p className="notice warning-notice">O convite anterior expirou antes de ser aberto. Gere um novo convite privado de uso único abaixo.</p>}
           <div className="actions">
+            {event.invitation_status !== 'REDEEMED' && event.status !== 'SUSPENDED' && (
+              <button
+                type="button"
+                className="button primary"
+                disabled={reissuing}
+                onClick={handleReissueInvitation}
+              >
+                {reissuing ? 'Gerando novo link…' : 'Reemitir convite privado (revoga anterior)'}
+              </button>
+            )}
             <button className="button secondary" type="button" onClick={onRefresh}>Atualizar situação</button>
             <Link className="button secondary" href={`/analista?case=${event.case_id}`}>Console do analista</Link>
             <Link className="button secondary" href={`/guardiao?case=${event.case_id}`}>Portal do guardião</Link>

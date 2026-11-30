@@ -147,6 +147,25 @@ export async function getGuardianCase(caseId: string, signal?: AbortSignal) {
   return read(await call(`/cases/${caseId}`, { signal }), caseDetailSchema);
 }
 
+export type GuardianDivergenceReason =
+  | 'HOLDER_ALIVE_SUSPECTED'
+  | 'DOCUMENT_INCONSISTENCY'
+  | 'BENEFICIARY_DISPUTE';
+
+export async function reportGuardianDivergence(
+  caseId: string,
+  payload: { reason_code: GuardianDivergenceReason; description: string },
+) {
+  return read(
+    await call(`/cases/${caseId}/contestations`, {
+      method: 'POST',
+      headers: demoHeaders,
+      body: JSON.stringify(payload),
+    }),
+    caseDetailSchema,
+  );
+}
+
 export async function confirmGuardianCase(
   caseId: string,
   payload: {

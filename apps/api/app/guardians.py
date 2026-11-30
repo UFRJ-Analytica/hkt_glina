@@ -11,11 +11,13 @@ from sqlalchemy.orm import Session
 
 from app.db import (
     DemoAuditEvent,
+    DemoCaseContestation,
     DemoCaseGuardian,
     DemoGuardianConfirmation,
     DemoGuardianConfirmationReceipt,
     DemoGuardianSession,
     DemoSession,
+    DemoSettlementOrder,
     DemoSuccessionCase,
 )
 from app.evidence import case_policy_tag, load_analyst_session
@@ -115,6 +117,16 @@ class GuardianConfirmationCommand(BaseModel):
     expected_plan_version: Annotated[int, Field(strict=True, ge=1, le=2147483647)]
     expected_snapshot_digest: Annotated[str, Field(min_length=64, max_length=64)]
     note: Annotated[str | None, Field(max_length=500)] = None
+
+
+class GuardianDivergenceCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason_code: Literal[
+        "HOLDER_ALIVE_SUSPECTED",
+        "DOCUMENT_INCONSISTENCY",
+        "BENEFICIARY_DISPUTE",
+    ] = "HOLDER_ALIVE_SUSPECTED"
+    description: Annotated[str, Field(min_length=5, max_length=500)]
 
 
 class ReplaceGuardianCommand(BaseModel):
@@ -723,3 +735,87 @@ def replace_case_guardian(
     )
     db.flush()
     return _build_case_detail(db, case, replacement.person_id)
+
+
+def report_guardian_divergence(
+    db: Session,
+    guardian_token: str | None,
+    case_id: UUID,
+    command: GuardianDivergenceCommand,
+) -> GuardianCaseDetailView:
+    """Allow an active assigned guardian to refuse confirmation and suspend the case (DISPUTED)."""
+    actor = load_guardian_session(db, guardian_token)
+    case = db.scalar(
+        select(DemoSuccessionCase)
+        .where(
+            DemoSuccessionCase.id == case_id,
+            DemoSuccessionCase.organization_id == actor.organization_id,
+        )
+        .with_for_update()
+    )
+    if case is None:
+        raise PlanError(404, "CASE_NOT_FOUND", "Caso não encontrado nesta organização.")
+
+    assigned = db.scalar(
+        select(DemoCaseGuardian).where(
+            DemoCaseGuardian.case_id == case.id,
+            DemoCaseGuardian.person_id == actor.person_id,
+            DemoCaseGuardian.status == "ACTIVE",
+        )
+    )
+    if assigned is None:
+        raise PlanError(
+            403,
+            "GUARDIAN_NOT_ASSIGNED",
+            "Apenas um guardião ativo atribuído ao caso pode reportar divergência.",
+        )
+
+    settled = db.scalar(
+        select(DemoSettlementOrder.id).where(DemoSettlementOrder.case_id == case.id).limit(1)
+    )
+    if settled is not None:
+        raise PlanError(
+            409,
+            "ALREADY_SETTLED",
+            "Não é possível abrir divergência após a liquidação simulada concluída.",
+        )
+
+    timestamp = now()
+    previous_status = case.case_status
+    db.add(
+        DemoCaseContestation(
+            id=uuid4(),
+            case_id=case.id,
+            organization_id=case.organization_id,
+            reason_code=command.reason_code,
+            description=command.description.strip(),
+            opened_by=actor.person_id,
+            opened_by_name=actor.display_name,
+            opened_at=timestamp,
+            status="OPEN",
+            resolved_by=None,
+            resolved_by_name=None,
+            resolved_at=None,
+            resolution_note=None,
+        )
+    )
+    case.case_status = "DISPUTED"
+    case.challenge_started_at = None
+    case.challenge_until = None
+    db.add(
+        DemoAuditEvent(
+            id=uuid4(),
+            organization_id=case.organization_id,
+            case_id=case.id,
+            actor_id=actor.person_id,
+            actor_role="GUARDIAN",
+            action="GUARDIAN_DIVERGENCE_REPORTED",
+            previous_state=previous_status,
+            new_state="DISPUTED",
+            policy_version=case_policy_tag(case),
+            correlation_id=str(uuid4()),
+            created_at=timestamp,
+        )
+    )
+    db.flush()
+    return _build_case_detail(db, case, actor.person_id)

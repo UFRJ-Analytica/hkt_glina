@@ -8,11 +8,13 @@ import {
   getGuardianMe,
   listGuardianCases,
   logoutGuardian,
+  reportGuardianDivergence,
   startGuardianSession,
 } from './guardian-api';
 import type {
   GuardianCaseDetail,
   GuardianCaseSummary,
+  GuardianDivergenceReason,
   GuardianProfile,
   GuardianProfileId,
 } from './guardian-api';
@@ -24,6 +26,8 @@ export default function GuardianWorkspace() {
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
   const [caseDetail, setCaseDetail] = useState<GuardianCaseDetail | null>(null);
   const [note, setNote] = useState('');
+  const [divReason, setDivReason] = useState<GuardianDivergenceReason>('HOLDER_ALIVE_SUSPECTED');
+  const [divDesc, setDivDesc] = useState('');
   const [refreshTick, setRefreshTick] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -136,6 +140,29 @@ export default function GuardianWorkspace() {
         updated.quorum_reached
           ? 'Confirmação registrada. Quórum de 2 de 3 pessoas distintas atingido — lembre-se de que quórum NÃO equivale a autorização de movimentação.'
           : `Confirmação registrada (${updated.active_confirmations_count} de ${updated.eligible_guardians_count} pessoas distintas). Aguardando mais confirmações independentes.`,
+      );
+      setRefreshTick(value => value + 1);
+    } catch (problem) {
+      setError(problem);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitDivergence() {
+    if (!caseDetail || busy || divDesc.trim().length < 5) return;
+    setBusy(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const updated = await reportGuardianDivergence(caseDetail.case_id, {
+        reason_code: divReason,
+        description: divDesc.trim(),
+      });
+      setCaseDetail(updated);
+      setDivDesc('');
+      setFeedback(
+        'Divergência registrada pelo guardião. O caso foi imediatamente suspenso (DISPUTED) até análise institucional independente.',
       );
       setRefreshTick(value => value + 1);
     } catch (problem) {
@@ -343,6 +370,42 @@ export default function GuardianWorkspace() {
                     >
                       Testar snapshot obsoleto
                     </button>
+                  </div>
+
+                  <div className="subpanel" style={{ marginTop: '1.1rem' }}>
+                    <p className="eyebrow">Recusa ou suspeita de irregularidade</p>
+                    <p className="muted small">
+                      Se você tem motivo para não confirmar (por exemplo, o titular está vivo ou há inconsistência), reporte a divergência para suspender imediatamente o processo (<code>DISPUTED</code>).
+                    </p>
+                    <label className="select-label" htmlFor="guardian-div-reason">Motivo da divergência</label>
+                    <select
+                      id="guardian-div-reason"
+                      value={divReason}
+                      onChange={e => setDivReason(e.target.value as GuardianDivergenceReason)}
+                    >
+                      <option value="HOLDER_ALIVE_SUSPECTED">Suspeita de titular vivo / evento incorreto</option>
+                      <option value="DOCUMENT_INCONSISTENCY">Inconsistência na comunicação do evento</option>
+                      <option value="BENEFICIARY_DISPUTE">Conflito familiar / disputa reportada</option>
+                    </select>
+                    <label className="select-label" htmlFor="guardian-div-desc">Descrição da divergência</label>
+                    <input
+                      id="guardian-div-desc"
+                      className="text-input"
+                      type="text"
+                      value={divDesc}
+                      placeholder="Ex.: Falei com o titular ontem; suspender imediatamente."
+                      onChange={e => setDivDesc(e.target.value)}
+                    />
+                    <div className="actions">
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={busy || divDesc.trim().length < 5}
+                        onClick={submitDivergence}
+                      >
+                        {busy ? 'Suspendendo…' : 'Reportar divergência e suspender caso'}
+                      </button>
+                    </div>
                   </div>
                 </section>
 

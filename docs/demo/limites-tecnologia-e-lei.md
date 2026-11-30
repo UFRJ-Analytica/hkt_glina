@@ -33,6 +33,12 @@ Por isso, o Continuum **não implementa gatilho automático por tempo sem login*
 
 ---
 
-## 3. Resumo em uma frase
+## 3. Posicionamento B2B2C e limites de custódia
+
+- **"Cartório Digital" é o nome do desafio, não delegação de fé pública:** o Continuum não atua como tabelionato oficial, corretora, exchange nem custodiante regulado.
+- **Primeiro comprador comercial (B2B2C):** infraestrutura SaaS/API de continuidade patrimonial para **instituições financeiras, gestoras internacionais e emissores de ativos tokenizados**, que lidam continuamente com cadastro de beneficiários e processos de espólio.
+- **Transparência sobre custódia e chaves:** nesta demonstração, a liquidação roda em livro-razão simulado (PostgreSQL 16) e a ancoragem roda na Continuum Testnet *hash-only* (verificável no `/evidencias`). Não chamamos carteira gerenciada por servidor de "autocustódia real" — em produção, a custódia do lastro e a execução final permanecem sob o emissor/custodiante regulado ou carteira multi-sig autorizada sob a política vigente.
+
+## 4. Resumo em uma frase
 
 **A tecnologia do Continuum elimina o caos informacional, o vazamento de privacidade, a perda silenciosa de patrimônio no exterior e as falhas operacionais — enquanto preserva, reforça e entrega pronto o dossiê auditável para que cartórios, custodiantes, analistas e a Justiça exerçam o papel legal que só pertence às pessoas e à lei.**

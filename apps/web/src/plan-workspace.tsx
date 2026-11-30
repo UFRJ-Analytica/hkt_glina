@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { allocationInput, formatPercent, validateAllocation } from './allocation';
-import { activatePlan, ApiError, getPlan, getPlanAfterActivation } from './api';
+import { activatePlan, ApiError, getPlan, getPlanAfterActivation, resetDemoSession } from './api';
 import type { ActivationReceipt, Plan, PlanVersion } from './api';
 import { ErrorNotice } from './notice';
 import { Comparison, History } from './plan-history';
@@ -84,6 +84,28 @@ export default function PlanWorkspace() {
     setRequestKey('');
     setStep('view');
     setLoadRequest({ receipt });
+  }
+
+  async function handleResetDemo() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const fresh = await resetDemoSession();
+      setPlan(fresh);
+      setEventState(null);
+      setEventError(null);
+      setInvitationToken(null);
+      setStep('view');
+      setFeedback({
+        message: 'Nova sessão isolada iniciada para o seu navegador (sem afetar outros avaliadores).',
+        confirmed: true,
+      });
+    } catch (problem) {
+      setError(problem);
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (!plan) {
@@ -189,8 +211,19 @@ export default function PlanWorkspace() {
   return (
     <main className="site-width workspace" id="conteudo" tabIndex={-1}>
       <div className="workspace-top">
-        <Link className="back" href="/">← Entrada da demonstração</Link>
-        <span className="profile"><span aria-hidden="true">{plan.holder_name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('')}</span> {plan.holder_name} · Titular</span>
+        <Link className="back" href="/">← Voltar à entrada</Link>
+        <div className="analyst-session-bar">
+          <button
+            type="button"
+            className="button secondary compact-btn"
+            disabled={busy}
+            onClick={handleResetDemo}
+            title="Cria uma nova sessão sintética isolada apenas neste navegador"
+          >
+            Reiniciar minha demo
+          </button>
+          <span className="profile"><span aria-hidden="true">{plan.holder_name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('')}</span> {plan.holder_name} · Titular</span>
+        </div>
       </div>
       <p className="eyebrow">Área do titular</p>
       <h1>Meu plano sucessório</h1>

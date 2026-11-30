@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { formatPercent } from './allocation';
 import BeneficiarySettlement from './beneficiary-settlement';
@@ -221,19 +222,74 @@ export default function InvitationPortal() {
             </li>
           </ol>
         </div>
-        <p className="muted small invitation-note">O convite só pode ser usado uma vez. Depois de abrir, volte neste mesmo navegador para retomar seu acesso.</p>
+        <p className="muted small invitation-note">
+          O convite só pode ser usado uma vez. Nenhum pagamento, senha bancária ou frase-semente de carteira será solicitado nesta etapa.
+        </p>
         <ErrorNotice error={error} />
         <div className="actions"><button className="button primary" type="button" disabled={busy || !identityReady} onClick={openInvitation}>{busy ? 'Validando credencial e abrindo…' : 'Confirmar identidade e abrir convite'}</button></div>
       </>}
       {stage === 'unavailable' && <>
-        <p className="lead">Não foi possível abrir este convite. Ele pode estar incompleto, expirado ou já ter sido usado.</p>
-        <p className="muted small invitation-note">Se você já abriu o convite neste navegador, recarregue a página para tentar retomar o acesso. Caso contrário, procure quem compartilhou o link.</p>
+        <p className="lead">Este link privado não está disponível no momento. Ele pode estar incompleto, expirado ou já ter sido utilizado em outro navegador.</p>
+        <div className="subpanel" style={{ marginTop: '1rem' }}>
+          <p className="eyebrow">Como recuperar seu acesso com segurança</p>
+          <ul className="alert-list">
+            <li><strong>Se você já abriu o convite neste navegador:</strong> clique em <em>Tentar retomar acesso</em> abaixo para verificar sua sessão ativa.</li>
+            <li><strong>Se o link expirou ou foi aberto em outro dispositivo:</strong> solicite ao titular ou à instituição a <strong>reemissão de um novo convite privado</strong> (o link anterior é revogado automaticamente).</li>
+            <li><strong>Privacidade preservada:</strong> nenhuma informação patrimonial ou vínculo familiar foi exibida.</li>
+          </ul>
+          <div className="actions" style={{ marginTop: '0.75rem' }}>
+            <button className="button primary" type="button" onClick={refreshStatus}>Tentar retomar acesso</button>
+            <Link className="button secondary" href="/plano">Área do titular (reemitir convite demo)</Link>
+            <Link className="button secondary" href="/">Voltar ao início</Link>
+          </div>
+        </div>
       </>}
       {stage === 'pending' && <>
-        <p className="lead">Seu acesso foi iniciado. Antes de mostrar os detalhes, a instituição precisa conferir os documentos do evento, o seu vínculo e o extrato da posição.</p>
-        <p className="notice invitation-notice">Você não precisa enviar nada agora. Não informe documentos ou dados pessoais nesta demonstração.</p>
+        <p className="lead">Sua identidade sintética foi vinculada ao convite. Para sua proteção, os detalhes da sua parcela só serão exibidos depois que a instituição conferir os documentos do caso.</p>
+        <div className="notice info-notice" role="status" style={{ marginTop: '0.85rem' }}>
+          <strong>Preciso fazer algo agora? Não.</strong> A conferência documental está com a equipe de análise institucional. Não informe documentos reais nem dados bancários nesta demonstração.
+        </div>
+        <div className="tableScroll" style={{ marginTop: '1rem' }}>
+          <table className="comparison" aria-label="Acompanhamento das etapas do processo">
+            <thead>
+              <tr>
+                <th scope="col">Etapa</th>
+                <th scope="col">Situação atual</th>
+                <th scope="col">Quem age agora</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">1. Identidade &amp; Convite</th>
+                <td><span className="badge active">Concluída</span></td>
+                <td>Nenhuma ação pendente</td>
+              </tr>
+              <tr>
+                <th scope="row">2. Documentos do caso</th>
+                <td><span className="badge badge-demo">Em conferência</span></td>
+                <td>Analista institucional (PT-BR e EN)</td>
+              </tr>
+              <tr>
+                <th scope="row">3. Confirmação independente</th>
+                <td><span className="badge badge-demo">Aguardando</span></td>
+                <td>Guardiões independentes (2 de 3 pessoas)</td>
+              </tr>
+              <tr>
+                <th scope="row">4. Janela &amp; Autorização</th>
+                <td><span className="badge badge-demo">Aguardando</span></td>
+                <td>Motor de regras + revisão humana</td>
+              </tr>
+              <tr>
+                <th scope="row">5. Recebimento (Portabilidade / Resgate)</th>
+                <td><span className="badge badge-demo">Ainda indisponível</span></td>
+                <td>Liberado para você após autorização sem bloqueios</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <div className="actions">
-          <button className="button secondary" type="button" onClick={refreshStatus}>Atualizar situação</button>
+          <button className="button primary" type="button" onClick={refreshStatus}>Atualizar situação agora</button>
+          <Link className="button secondary" href="/analista">Avaliador: conferir documentos no Console →</Link>
         </div>
       </>}
       {stage === 'verified' && verifiedData && <>

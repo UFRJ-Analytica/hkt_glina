@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ApiError, startDemo } from './api';
+import { ApiError, resetDemoSession, startDemo } from './api';
 import { ErrorNotice } from './notice';
 import {
   formatBrlFromCents,
@@ -287,6 +287,25 @@ export default function VaultWorkspace() {
     }
   }
 
+  async function handleResetVaultDemo() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await resetDemoSession();
+      const fresh = await getVaultOverview();
+      setVault(fresh);
+      setVerification(null);
+      setSimulation(null);
+      setFeedback('Sessão isolada reiniciada com o portfólio sintético inicial (sem afetar outros avaliadores).');
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleSimulateContract() {
     setBusy(true);
     setError(null);
@@ -343,6 +362,14 @@ export default function VaultWorkspace() {
         <Link className="back" href="/">← Voltar à entrada</Link>
         <div className="analyst-session-bar">
           <Link className="button secondary compact-btn" href="/plano">Plano &amp; Convite</Link>
+          <button
+            type="button"
+            className="button secondary compact-btn"
+            disabled={busy}
+            onClick={handleResetVaultDemo}
+          >
+            Reiniciar minha demo
+          </button>
           <span className="profile">
             <span aria-hidden="true">AA</span> {vault.holder_name} · Cofre Multi-Ativo
           </span>

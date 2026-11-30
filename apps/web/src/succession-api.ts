@@ -96,6 +96,20 @@ export async function reportSuccessionEvent(plan: Pick<Plan, 'plan_id' | 'revisi
   });
 }
 
+export async function reissueSuccessionInvitation() {
+  return read(
+    await call('/succession-event/reissue-invitation', {
+      method: 'POST',
+      headers: demoHeaders,
+    }),
+    receiptSchema,
+    {
+      401: sessionMessage,
+      409: 'Não foi possível reemitir o convite (já utilizado ou caso suspenso).',
+    },
+  );
+}
+
 export async function redeemInvitation(token: string): Promise<BeneficiaryState | null> {
   const response = await call('/invitations/redeem', {
     method: 'POST', headers: demoHeaders, body: JSON.stringify({ token }),

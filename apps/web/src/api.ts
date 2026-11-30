@@ -61,6 +61,10 @@ export function startDemo() {
   return request('/demo/session', { method: 'POST', headers: { 'X-Continuum-Demo': '1' } });
 }
 
+export function resetDemoSession() {
+  return request('/demo/session/reset', { method: 'POST', headers: { 'X-Continuum-Demo': '1' } });
+}
+
 export function getPlan(signal?: AbortSignal) {
   return request('/plans/demo', { signal });
 }
