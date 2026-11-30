@@ -130,3 +130,48 @@ def test_legitima_separates_vgbl_outside_inventory_and_blocks_violation() -> Non
     cited = {a.code for a in opinion.cited_articles}
     assert "CC-1846" in cited
     assert "CC-794" in cited
+
+
+def test_dynamic_minor_heir_triggers_minor_protection_and_progressive_itcmd() -> None:
+    from app.vault import HeirProfileView, analyze_legitima
+
+    heirs = [
+        HeirProfileView(
+            heir_id="pedro_almeida",
+            name="Pedro Almeida",
+            relationship="Filho · Herdeiro necessário",
+            is_necessary_heir=True,
+            is_minor=False,
+        ),
+        HeirProfileView(
+            heir_id="lucas_almeida",
+            name="Lucas Almeida (Menor)",
+            relationship="Filho menor · Herdeiro necessário",
+            is_necessary_heir=True,
+            is_minor=True,
+        ),
+    ]
+    assets = [
+        _fake_asset(
+            asset_class="REAL_ESTATE",
+            regime="INVENTORY_LEGITIMA",
+            cents=500_000_000,  # R$ 5M -> 8% didactic bracket
+            allocations=[
+                {"heir_id": "pedro_almeida", "bps": 6000},
+                {"heir_id": "lucas_almeida", "bps": 4000},
+            ],
+        ),
+        _fake_asset(
+            asset_class="PENSION_INSURANCE",
+            regime="OUTSIDE_INVENTORY",
+            cents=100_000_000,  # R$ 1M exempt from ITCMD under CC art. 794
+            allocations=[{"heir_id": "pedro_almeida", "bps": 10000}],
+        ),
+    ]
+    result = analyze_legitima(assets, heirs)
+    assert result.has_minor_heir is True
+    assert result.estimated_itcmd_rate_bps == 800
+    assert result.estimated_itcmd_cents == 40_000_000
+    assert result.itcmd_exempt_cents == 100_000_000
+    alert_codes = {a.code for a in result.alerts}
+    assert "MINOR_PROTECTION_REQUIRED" in alert_codes

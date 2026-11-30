@@ -105,7 +105,33 @@ const fxWalletSchema = z.object({
   kyc_status: z.enum(['APPROVED', 'PENDING', 'BLOCKED']),
   usd_t_balance_cents: z.number().int(),
   brl_t_balance_cents: z.number().int(),
+  demo_cc_units_balance: z.number().int().optional().default(0),
   updated_at: z.string(),
+});
+
+const economicScenarioSchema = z.object({
+  code: z.enum(['PORTABILITY', 'REDEMPTION_MARKET09', 'REDEMPTION_RETAIL_BENCHMARK']),
+  label: z.string(),
+  early_redemption_penalty_bps: z.number().int(),
+  penalty_usd_t_cents: z.number().int(),
+  fx_spread_bps: z.number().int(),
+  effective_rate_brl_per_usd: z.number(),
+  net_output_label: z.string(),
+  net_brl_t_equivalent_cents: z.number().int(),
+  total_friction_bps: z.number().int(),
+  rationale: z.string(),
+});
+
+const economicComparisonSchema = z.object({
+  reference_units: z.number().int(),
+  nav_usd_t_per_unit: z.number().int(),
+  gross_usd_t_cents: z.number().int(),
+  screen_rate_brl_per_usd: z.number(),
+  market09_rate_brl_per_usd: z.number(),
+  early_redemption_penalty_bps: z.number().int(),
+  savings_market09_vs_retail_brl_cents: z.number().int(),
+  scenarios: z.array(economicScenarioSchema),
+  methodology_note: z.string(),
 });
 
 const fxTransferSchema = z.object({
@@ -141,6 +167,7 @@ const fxMarketOverviewSchema = z.object({
   disclaimer: z.string(),
   wallets: z.array(fxWalletSchema),
   orders: z.array(fxOrderSchema),
+  economic_comparison: economicComparisonSchema.nullable().optional(),
 });
 
 export type FxMarketOverview = z.infer<typeof fxMarketOverviewSchema>;
@@ -296,7 +323,7 @@ export async function replaceCaseGuardian(
     reason: string;
   },
 ): Promise<{ guardian_revision: number; snapshot_digest: string }> {
-  const response = await fetch(`/api/v1/demo/cases/${caseId}/guardians/replace`, {
+  const response = await fetch(`/api/v1/demo/analyst/cases/${caseId}/guardians/replace`, {
     method: 'POST',
     credentials: 'same-origin',
     cache: 'no-store',

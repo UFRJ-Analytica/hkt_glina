@@ -40,6 +40,7 @@ from app.decisions import (
     approve_minor_representation,
     evaluate_case_governance,
     explain_governance_decision,
+    fast_forward_challenge_window,
     get_policy_catalog,
     open_case_contestation,
     read_case_governance,
@@ -140,11 +141,14 @@ from app.vault import (
     ChainVerificationView,
     ContractSimulationView,
     CreateAssetCommand,
+    CreateVaultHeirCommand,
     SimulateContractCommand,
     VaultOverviewView,
     read_vault_overview,
     register_vault_asset,
+    register_vault_heir,
     remove_vault_asset,
+    remove_vault_heir,
     simulate_vault_contract,
     verify_vault_chain,
 )
@@ -576,6 +580,22 @@ def create_app(
         return view
 
     @app.post(
+        "/api/v1/demo/analyst/cases/{case_id}/fast-forward-window",
+        responses=case_failures,
+        dependencies=[Depends(require_demo_header)],
+    )
+    def post_fast_forward_window(
+        case_id: UUID,
+        response: Response,
+        db: DatabaseSession,
+        token: Annotated[str | None, Cookie(alias=ANALYST_COOKIE)] = None,
+    ) -> CaseGovernanceView:
+        with db.begin():
+            view = fast_forward_challenge_window(db, token, case_id)
+        response.headers["Cache-Control"] = "no-store"
+        return view
+
+    @app.post(
         "/api/v1/demo/analyst/cases/{case_id}/explain",
         responses=case_failures,
         dependencies=[Depends(require_demo_header)],
@@ -902,6 +922,41 @@ def create_app(
         with db.begin():
             session = load_session(db, token)
             overview = remove_vault_asset(db, session, asset_id)
+        response.headers["Cache-Control"] = "no-store"
+        return overview
+
+    @app.post(
+        "/api/v1/vault/heirs",
+        status_code=201,
+        responses=failures,
+        dependencies=[Depends(require_demo_header)],
+    )
+    def post_vault_heir(
+        command: CreateVaultHeirCommand,
+        response: Response,
+        db: DatabaseSession,
+        token: Annotated[str | None, Cookie(alias=COOKIE)] = None,
+    ) -> VaultOverviewView:
+        with db.begin():
+            session = load_session(db, token)
+            overview = register_vault_heir(db, session, command)
+        response.headers["Cache-Control"] = "no-store"
+        return overview
+
+    @app.delete(
+        "/api/v1/vault/heirs/{heir_id}",
+        responses=case_failures,
+        dependencies=[Depends(require_demo_header)],
+    )
+    def delete_vault_heir(
+        heir_id: str,
+        response: Response,
+        db: DatabaseSession,
+        token: Annotated[str | None, Cookie(alias=COOKIE)] = None,
+    ) -> VaultOverviewView:
+        with db.begin():
+            session = load_session(db, token)
+            overview = remove_vault_heir(db, session, heir_id)
         response.headers["Cache-Control"] = "no-store"
         return overview
 

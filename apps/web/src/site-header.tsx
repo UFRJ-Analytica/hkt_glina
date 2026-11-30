@@ -6,10 +6,10 @@ import { usePathname } from 'next/navigation';
 const NAV_ITEMS = [
   { href: '/', label: 'Início' },
   { href: '/cofre', label: 'Cofre & Testnet' },
-  { href: '/mercado', label: 'País C & Mercado 09' },
   { href: '/plano', label: 'Titular' },
   { href: '/analista', label: 'Institucional' },
   { href: '/guardiao', label: 'Guardião' },
+  { href: '/mercado', label: 'País C & Mercado 09' },
   { href: '/operacao', label: 'Operação' },
 ];
 

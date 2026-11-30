@@ -131,6 +131,11 @@ const legitimaSchema = z.object({
   minimum_required_bps: z.number().int(),
   legitima_compliant: z.boolean(),
   deficit_cents: z.number().int(),
+  has_minor_heir: z.boolean().optional().default(false),
+  estimated_itcmd_rate_bps: z.number().int().optional().default(0),
+  estimated_itcmd_cents: z.number().int().optional().default(0),
+  itcmd_exempt_cents: z.number().int().optional().default(0),
+  itcmd_disclaimer: z.string().optional().default(''),
   heir_summaries: z.array(heirDistributionSchema),
   alerts: z.array(legalAlertSchema),
 });
@@ -273,6 +278,14 @@ export type SimulateContractInput = {
   guardian_approvals: number;
   disputed: boolean;
   enforce_legitima: boolean;
+  minor_representative_approved?: boolean;
+};
+
+export type CreateVaultHeirInput = {
+  name: string;
+  relationship: string;
+  is_necessary_heir: boolean;
+  is_minor: boolean;
 };
 
 const problemSchema = z.object({
@@ -322,6 +335,21 @@ export function registerVaultAsset(input: CreateAssetInput) {
 
 export function removeVaultAsset(assetId: string) {
   return fetchJson(`/vault/assets/${assetId}`, vaultOverviewSchema, {
+    method: 'DELETE',
+    headers: { 'X-Continuum-Demo': '1' },
+  });
+}
+
+export function registerVaultHeir(input: CreateVaultHeirInput) {
+  return fetchJson('/vault/heirs', vaultOverviewSchema, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Continuum-Demo': '1' },
+    body: JSON.stringify(input),
+  });
+}
+
+export function removeVaultHeir(heirId: string) {
+  return fetchJson(`/vault/heirs/${encodeURIComponent(heirId)}`, vaultOverviewSchema, {
     method: 'DELETE',
     headers: { 'X-Continuum-Demo': '1' },
   });

@@ -395,3 +395,140 @@ def test_concurrent_holder_revocation_contestation_and_settlement_never_double_e
             },
         )
         assert second_settle.status_code == 409
+
+
+def test_fast_forward_window_and_portability_credits_market09_and_dynamic_minor_heir(
+    client: TestClient,
+) -> None:
+    """Verify audited fast-forward window, Portability->Market09 credit, open pricing, and minor vault heir."""
+    start(client)
+
+    # 1. Dynamic minor heir in /cofre triggers MINOR_PROTECTION_REQUIRED and Solidity revert until approved
+    add_heir = client.post(
+        "/api/v1/vault/heirs",
+        headers=DEMO,
+        json={
+            "name": "Lucas Almeida (Menor)",
+            "relationship": "Filho menor · Herdeiro necessário",
+            "is_necessary_heir": True,
+            "is_minor": True,
+        },
+    )
+    assert add_heir.status_code == 201
+    vault_data = add_heir.json()
+    assert vault_data["legitima"]["has_minor_heir"] is True
+    assert vault_data["legitima"]["estimated_itcmd_cents"] > 0
+    assert any(a["code"] == "MINOR_PROTECTION_REQUIRED" for a in vault_data["legitima"]["alerts"])
+
+    sim_reverted = client.post(
+        "/api/v1/vault/simulate-contract",
+        headers=DEMO,
+        json={
+            "evidence_sealed": True,
+            "guardian_approvals": 2,
+            "disputed": False,
+            "enforce_legitima": True,
+            "minor_representative_approved": False,
+        },
+    )
+    assert sim_reverted.status_code == 200
+    assert sim_reverted.json()["status"] == "REVERTED"
+    assert sim_reverted.json()["revert_reason"] == "MINOR_REPRESENTATIVE_REQUIRED"
+
+    sim_confirmed = client.post(
+        "/api/v1/vault/simulate-contract",
+        headers=DEMO,
+        json={
+            "evidence_sealed": True,
+            "guardian_approvals": 2,
+            "disputed": False,
+            "enforce_legitima": True,
+            "minor_representative_approved": True,
+        },
+    )
+    assert sim_confirmed.status_code == 200
+    assert sim_confirmed.json()["status"] == "CONFIRMED"
+
+    # 2. Fast-forward challenge window (audited) -> Portability credits DEMO-CC units in Market 09
+    report = client.post(
+        EVENT,
+        headers=headers(),
+        json={"note": "Evento para teste de avanço auditado da janela e portabilidade."},
+    )
+    assert report.status_code == 201
+    case_id = report.json()["case_id"]
+    inv_token = report.json()["invitation_token"]
+
+    with TestClient(client.app) as pedro, TestClient(client.app) as clara:
+        assert pedro.post(REDEEM, headers=DEMO, json={"token": inv_token}).status_code == 200
+        assert clara.post(f"{ANALYST}/session", headers=DEMO, json={"profile": "analyst_clara"}).status_code == 201
+
+        detail = clara.get(f"{ANALYST}/cases/{case_id}").json()
+        for ev in detail["evidences"]:
+            assert (
+                clara.post(
+                    f"{ANALYST}/evidences/{ev['id']}/review",
+                    headers=headers(),
+                    json={
+                        "expected_revision": ev["revision"],
+                        "decision": "ACCEPTED",
+                        "confirmed_fields": _confirmed_fields_for(ev),
+                        "review_note": "Conferido.",
+                    },
+                ).status_code
+                == 200
+            )
+
+        for profile in ("guardian_a1", "guardian_a2"):
+            with TestClient(client.app) as guardian:
+                assert guardian.post(f"{GUARDIAN}/session", headers=DEMO, json={"profile": profile}).status_code == 201
+                g_case = guardian.get(f"{GUARDIAN}/cases/{case_id}").json()
+                assert (
+                    guardian.post(
+                        f"{GUARDIAN}/cases/{case_id}/confirmations",
+                        headers=headers(),
+                        json={
+                            "expected_plan_version": g_case["plan_version"],
+                            "expected_snapshot_digest": g_case["snapshot_digest"],
+                            "note": "Confirmado",
+                        },
+                    ).status_code
+                    == 200
+                )
+
+        # Open challenge window (60s remaining)
+        eval_win = clara.post(f"{ANALYST}/cases/{case_id}/evaluate", headers=DEMO)
+        assert eval_win.status_code == 200
+        assert eval_win.json()["case_status"] == "CHALLENGE_WINDOW"
+
+        # Audited fast-forward immediately transitions to AUTHORIZED
+        ff = clara.post(f"{ANALYST}/cases/{case_id}/fast-forward-window", headers=DEMO)
+        assert ff.status_code == 200
+        ff_body = ff.json()
+        assert ff_body["case_status"] == "AUTHORIZED"
+        assert ff_body["decision"]["execution_allowed"] is True
+        assert any(a["action"] == "DEMO_WINDOW_FAST_FORWARD" for a in ff_body["audit_events"])
+
+        # Settle via PORTABILITY and verify DEMO-CC units credited on Market 09 + open pricing table
+        ov = pedro.get(SETTLEMENT).json()
+        port_quote = next(q for q in ov["quotes"] if q["kind"] == "PORTABILITY")
+        settle_resp = pedro.post(
+            SETTLEMENT,
+            headers=headers(),
+            json={
+                "kind": "PORTABILITY",
+                "destination_label": "Custódia Elegível Pedro · Mercado 09",
+                "quote_digest": port_quote["quote_digest"],
+                "quote_expires_at": port_quote["quote_expires_at"],
+            },
+        )
+        assert settle_resp.status_code == 200
+        receipt = settle_resp.json()
+        assert receipt["fx_market_wallet"] == PEDRO_WALLET
+        assert receipt["fx_market_credited_cc_units"] == port_quote["units"]
+
+        mkt = client.get("/api/v1/demo/market09/overview").json()
+        pedro_wallet = next(w for w in mkt["wallets"] if w["wallet_address"] == PEDRO_WALLET)
+        assert pedro_wallet["demo_cc_units_balance"] >= port_quote["units"]
+        assert mkt["economic_comparison"] is not None
+        assert len(mkt["economic_comparison"]["scenarios"]) == 3

@@ -44,3 +44,74 @@
     font-size: 0.8rem;
   }
 }
+
+.identityBox {
+  margin-top: 1.15rem;
+  padding: 1.15rem 1.2rem;
+  border-radius: 20px;
+  border: 1px solid var(--line-strong);
+  background: linear-gradient(160deg, #faf9ff 0%, #f1edff 100%);
+  display: grid;
+  gap: 0.85rem;
+}
+
+.identityHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.identitySteps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.identityStep {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.8rem 0.95rem;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.identityStepDone {
+  border-color: var(--mint-line);
+  background: #f4fcf8;
+}
+
+.identityMeta {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.identityMeta strong {
+  font-size: 0.9rem;
+  color: var(--ink);
+}
+
+.identityMeta span {
+  font-size: 0.79rem;
+  color: var(--muted);
+}
+
+.livenessBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: var(--mint-bg);
+  color: var(--mint-ink);
+  border: 1px solid var(--mint-line);
+}

@@ -62,6 +62,7 @@ const receiptSchema = z.object({
   ledger_entries: z.array(ledgerEntrySchema),
   fx_market_wallet: z.string().nullable().optional(),
   fx_market_credited_usd_t_cents: z.number().int().nullable().optional(),
+  fx_market_credited_cc_units: z.number().int().nullable().optional(),
 });
 
 const reasonSchema = z.object({

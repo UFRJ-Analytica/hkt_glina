@@ -632,6 +632,63 @@ def evaluate_case_governance(
     )
 
 
+def fast_forward_challenge_window(
+    db: Session, analyst_token: str | None, case_id: UUID
+) -> CaseGovernanceView:
+    """Explicit, audited demo helper to conclude an active challenge window without waiting 60-120s."""
+    actor = load_analyst_session(db, analyst_token)
+    if actor.actor_role != "ANALYST":
+        raise PlanError(
+            403,
+            "ANALYST_ROLE_REQUIRED",
+            "Apenas analista autorizado pode avançar a janela de contestação na simulação.",
+        )
+    case = _load_org_case(db, case_id, actor.organization_id, lock=True)
+    if case.revoked_at is not None:
+        raise PlanError(
+            409,
+            "PLAN_REVOKED",
+            "Não é possível avançar a janela de um caso revogado.",
+        )
+    if case.case_status == "DISPUTED":
+        raise PlanError(
+            409,
+            "CASE_DISPUTED",
+            "Não é possível avançar a janela enquanto houver contestação aberta.",
+        )
+    if case.challenge_until is None:
+        raise PlanError(
+            409,
+            "CHALLENGE_WINDOW_NOT_STARTED",
+            "A janela de contestação ainda não foi iniciada para este caso.",
+        )
+
+    timestamp = now()
+    previous_status = case.case_status
+    if case.challenge_until > timestamp:
+        case.challenge_until = timestamp - timedelta(seconds=1)
+
+    db.add(
+        DemoAuditEvent(
+            id=uuid4(),
+            organization_id=case.organization_id,
+            case_id=case.id,
+            actor_id=actor.actor_id,
+            actor_role=actor.actor_role,
+            action="DEMO_WINDOW_FAST_FORWARD",
+            previous_state=previous_status,
+            new_state="CHALLENGE_WINDOW_ELAPSED_DEMO",
+            policy_version=_policy_tag(case),
+            correlation_id=str(uuid4()),
+            created_at=timestamp,
+        )
+    )
+    db.flush()
+    return _build_governance_view(
+        db, case, actor.actor_id, actor.actor_role, persist_evaluation=True
+    )
+
+
 def approve_minor_representation(
     db: Session,
     analyst_token: str | None,

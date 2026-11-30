@@ -65,24 +65,24 @@ export default function Home() {
 
       <section className={`site-width ${styles.section}`} aria-labelledby="roteiro">
         <div className={styles.sectionHeader}>
-          <p className="eyebrow">Roteiro da demonstração</p>
+          <p className="eyebrow">Roteiro guiado · 4 etapas conectadas</p>
           <h2 className={styles.sectionTitle} id="roteiro" tabIndex={-1}>
-            Da divisão das cotas ao recibo simulado
+            Do cofre multi-ativo ao recibo no Mercado 09
           </h2>
           <p className={`muted ${styles.sectionLead}`}>
-            Três etapas conectadas que mostram privacidade antes da conferência, revisão assistida em dois idiomas e travas determinísticas de autorização.
+            Siga o fluxo completo sem login: valide a legítima no cofre, envie o convite privado com prova de identidade, teste A/B/C com guardiões e liquide no Mercado 09.
           </p>
         </div>
 
         <ol className={styles.bentoSteps}>
           <li className={`${styles.bentoCard} ${styles.bentoDark}`}>
             <div className={styles.bentoTop}>
-              <span className={styles.stepPillDark} aria-hidden="true">01 · Titular</span>
-              <span className={styles.monoChipDark}>/plano</span>
+              <span className={styles.stepPillDark} aria-hidden="true">01 · Titular &amp; Cofre</span>
+              <span className={styles.monoChipDark}>/cofre · /plano</span>
             </div>
-            <h3>Comece pelo titular</h3>
+            <h3>Organize ativos e abra o evento</h3>
             <p>
-              Entre como Augusto, revise a divisão versionada das cotas e comunique o evento para gerar o convite privado de uso único. Abra o link em outra aba para acompanhar Pedro.
+              Cadastre 7 classes de ativos e herdeiros (inclusive menor de idade) com trava da legítima 50% e estimativa ITCMD. Depois, em Augusto, gere o convite privado de uso único para Pedro.
             </p>
             <div className={styles.darkCtaWrap}>
               <DemoEntry />
@@ -91,12 +91,12 @@ export default function Home() {
 
           <li className={`${styles.bentoCard} ${styles.bentoLavender}`}>
             <div className={styles.bentoTop}>
-              <span className={styles.stepPill} aria-hidden="true">02 · Conferência</span>
-              <span className={styles.monoChip}>PT-BR + EN</span>
+              <span className={styles.stepPill} aria-hidden="true">02 · Identidade &amp; Conferência</span>
+              <span className={styles.monoChip}>W3C VC · PT-BR + EN</span>
             </div>
             <h3>Confira antes de revelar</h3>
             <p>
-              O convite inicial não mostra valores. No console institucional, valide a certidão em português e o extrato em inglês lado a lado. Só depois Pedro vê a própria parcela.
+              Pedro passa pela prova de identidade simulada (liveness sem câmera + W3C VC v2) sem ver valores. No console institucional, valide documentos PT-BR e EN lado a lado antes de liberar a parcela.
             </p>
             <div className={styles.miniPreviewPills} aria-hidden="true">
               <span>certidao_obito_pt_br.txt</span>
@@ -109,24 +109,70 @@ export default function Home() {
 
           <li className={`${styles.bentoCard} ${styles.bentoLight}`}>
             <div className={styles.bentoTop}>
-              <span className={styles.stepPill} aria-hidden="true">03 · Governança</span>
-              <span className={styles.monoChip}>Caso A vs B</span>
+              <span className={styles.stepPill} aria-hidden="true">03 · Governança &amp; Saída 09</span>
+              <span className={styles.monoChip}>A vs B vs C · DvP</span>
             </div>
-            <h3>Veja por que o caso avança ou para</h3>
+            <h3>Prove travas, País C e Mercado 09</h3>
             <p>
-              Duas confirmações de guardiões não bastam sozinhas. Compare o caso A autorizado com as pendências do B. Após a liberação, Pedro escolhe portabilidade ou resgate e emite o recibo simulado.
+              Confirme 2/3 guardiões distintos, teste bloqueio de menor, revogação pelo titular e a nova Jurisdição C sem código. Na liquidação, escolha portabilidade (<code>DEMO-CC</code>) ou resgate (<code>USD-T → BRL-T</code>) com regra econômica aberta.
             </p>
             <div className={styles.quorumVisual} aria-hidden="true">
               <span className={styles.quorumDotDone} />
               <span className={styles.quorumDotDone} />
               <span className={styles.quorumDotPending} />
-              <small>Quórum 2 de 3 · Regra determinística</small>
+              <small>Quórum 2/3 · País C · Mercado 09</small>
             </div>
-            <Link className={styles.cardLink} href="/guardiao">
-              Abrir portal do guardião <span aria-hidden="true">↗</span>
-            </Link>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <Link className={styles.cardLink} href="/guardiao">
+                Guardião <span aria-hidden="true">↗</span>
+              </Link>
+              <Link className={styles.cardLink} href="/mercado">
+                País C &amp; Mercado 09 <span aria-hidden="true">↗</span>
+              </Link>
+            </div>
           </li>
         </ol>
+      </section>
+
+      <section className={`site-width ${styles.section}`} aria-labelledby="limites-lei">
+        <div className={styles.sectionHeader}>
+          <p className="eyebrow">Governança responsável · Guia D-6</p>
+          <h2 className={styles.sectionTitle} id="limites-lei" tabIndex={-1}>
+            O que a tecnologia resolve vs. o que depende da lei
+          </h2>
+          <p className={`muted ${styles.sectionLead}`}>
+            Transparência jurídica e operacional: o software elimina o caos documental e preserva privacidade, mas nunca atropela cartório, juiz ou a vontade do titular.
+          </p>
+        </div>
+
+        <div className={styles.limitsGrid}>
+          <article className={`${styles.limitsCard} ${styles.limitsTech}`}>
+            <span className={styles.stepPill}>Camada tecnológica · Continuum</span>
+            <h3>O que o sistema automatiza e prova</h3>
+            <ul className={styles.limitsList}>
+              <li><strong>Descoberta privada:</strong> convite de uso único sem expor patrimônio antes da prova de identidade (W3C VC) e conferência documental.</li>
+              <li><strong>Dossiê bilíngue auditável:</strong> extração assistida PT-BR/EN com revisão humana lado a lado e fallback manual obrigatório.</li>
+              <li><strong>Travas determinísticas:</strong> quórum de guardiões por pessoa distinta, cálculo da legítima 50% (CC art. 1.846), proteção de menor (CC art. 1.690) e política declarativa (País C).</li>
+              <li><strong>Ancoragem sem PII &amp; liquidação DvP:</strong> Merkle Root na Testnet (zero dados pessoais on-chain) e saída integrada ao Mercado 09 com allowlist KYC.</li>
+            </ul>
+          </article>
+
+          <article className={`${styles.limitsCard} ${styles.limitsLaw}`}>
+            <span className={styles.stepPill}>Camada jurídica · Instituições e Lei</span>
+            <h3>O que continua dependendo da lei</h3>
+            <ul className={styles.limitsList}>
+              <li><strong>Inventário e registros públicos:</strong> transferência de imóveis no RGI, alteração societária na Junta Comercial (CC art. 1.028) e formal de partilha.</li>
+              <li><strong>Autenticidade oficial:</strong> apostilamento de Haia, tradução juramentada e verificação registral definitiva junto ao cartório de origem.</li>
+              <li><strong>Proteção judicial e conflitos:</strong> atuação do Ministério Público para menores (CPC art. 610), disputas judiciais, colação e validade testamentária.</li>
+              <li><strong>Tributos e regulação:</strong> lançamento oficial e recolhimento do ITCMD estadual (CF art. 155) e licenciamento CVM/BACEN/SEC para custódia real.</li>
+            </ul>
+          </article>
+        </div>
+
+        <p className={styles.limitsWarning}>
+          <strong>Por que rejeitamos transferência automática por inatividade (&ldquo;dead man&apos;s switch&rdquo;):</strong>{' '}
+          um titular sem acesso pode estar apenas internado ou viajando, um herdeiro pode ser menor de idade ou pode haver disputa familiar. Por isso, o Continuum exige comunicação formal, conferência humana, quórum independente e permite <strong>revogação imediata pelo próprio titular</strong>.
+        </p>
       </section>
 
       <nav className={`site-width ${styles.section}`} aria-labelledby="perspectivas">

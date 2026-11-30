@@ -368,6 +368,21 @@ class DemoPortfolioAsset(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class DemoVaultHeir(Base):
+    __tablename__ = "demo_vault_heirs"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    plan_id: Mapped[UUID] = mapped_column(
+        ForeignKey("demo_plan_sessions.plan_id", ondelete="CASCADE")
+    )
+    heir_id: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str] = mapped_column(String(120))
+    relationship: Mapped[str] = mapped_column(String(120))
+    is_necessary_heir: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_minor: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class DemoChainBlock(Base):
     __tablename__ = "demo_chain_blocks"
 
@@ -413,6 +428,9 @@ class DemoFxWallet(Base):
     kyc_status: Mapped[str] = mapped_column(String(24))
     usd_t_balance_cents: Mapped[int] = mapped_column(BigInteger)
     brl_t_balance_cents: Mapped[int] = mapped_column(BigInteger)
+    demo_cc_units_balance: Mapped[int] = mapped_column(
+        BigInteger, default=0, server_default=text("0")
+    )
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

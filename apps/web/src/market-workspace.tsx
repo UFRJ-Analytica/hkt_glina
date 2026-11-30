@@ -252,9 +252,13 @@ export default function MarketWorkspace() {
             <small>A &amp; B nativas + {catalog.custom_policies.length} declarativa(s) em DB</small>
           </div>
           <div className={styles.metricTile}>
-            <span>Saldo saída Pedro (USD-T)</span>
-            <strong>{pedroWallet ? formatTokenAmount(pedroWallet.usd_t_balance_cents, 'USD-T') : '—'}</strong>
-            <small>Origem: Resgate líquido Caso A (600 cotas)</small>
+            <span>Posição Pedro (USD-T · DEMO-CC)</span>
+            <strong>
+              {pedroWallet ? formatTokenAmount(pedroWallet.usd_t_balance_cents, 'USD-T') : '—'}
+            </strong>
+            <small>
+              Cotas portadas: {(pedroWallet?.demo_cc_units_balance ?? 0).toLocaleString('pt-BR')} DEMO-CC
+            </small>
           </div>
           <div className={styles.metricTile}>
             <span>Saldo convertido Pedro (BRL-T)</span>
@@ -594,6 +598,7 @@ export default function MarketWorkspace() {
                     <th>KYC</th>
                     <th>Saldo USD-T</th>
                     <th>Saldo BRL-T</th>
+                    <th>Cotas DEMO-CC</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -608,12 +613,64 @@ export default function MarketWorkspace() {
                       </td>
                       <td>{formatTokenAmount(wallet.usd_t_balance_cents, 'USD-T')}</td>
                       <td>{formatTokenAmount(wallet.brl_t_balance_cents, 'BRL-T')}</td>
+                      <td>{(wallet.demo_cc_units_balance ?? 0).toLocaleString('pt-BR')} cotas</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           </section>
+
+          {market.economic_comparison && (
+            <section className="panel" aria-labelledby="econ-pricing-title">
+              <div className="panel-top">
+                <div>
+                  <p className="eyebrow">Regra Econômica Aberta · Desafio 06 × Desafio 09</p>
+                  <h2 id="econ-pricing-title">Portabilidade vs. Resgate + Mercado 09 (Conta Aberta)</h2>
+                </div>
+                <span className="badge active">
+                  Economia Mercado 09 vs. varejo:{' '}
+                  {formatTokenAmount(market.economic_comparison.savings_market09_vs_retail_brl_cents, 'BRL-T')}
+                </span>
+              </div>
+              <p className="muted small" style={{ marginTop: '0.4rem' }}>
+                {market.economic_comparison.methodology_note}
+              </p>
+
+              <div className="tableScroll" style={{ marginTop: '0.85rem' }}>
+                <table className="comparison">
+                  <thead>
+                    <tr>
+                      <th>Alternativa ({market.economic_comparison.reference_units} cotas · NAV {market.economic_comparison.nav_usd_t_per_unit} USD-T)</th>
+                      <th>Penalidade carência</th>
+                      <th>Spread vs. tela ({market.economic_comparison.screen_rate_brl_per_usd.toFixed(2)})</th>
+                      <th>Taxa efetiva</th>
+                      <th>Saída líquida</th>
+                      <th>Equiv. BRL-T</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {market.economic_comparison.scenarios.map(scenario => (
+                      <tr key={scenario.code}>
+                        <th>
+                          {scenario.label}
+                          <div className="small muted" style={{ fontWeight: 400 }}>{scenario.rationale}</div>
+                        </th>
+                        <td>
+                          {(scenario.early_redemption_penalty_bps / 100).toFixed(2)}%
+                          {scenario.penalty_usd_t_cents > 0 ? ` (${formatTokenAmount(scenario.penalty_usd_t_cents, 'USD-T')})` : ''}
+                        </td>
+                        <td>{(scenario.fx_spread_bps / 100).toFixed(2)}%</td>
+                        <td><code>{scenario.effective_rate_brl_per_usd.toFixed(2)}</code></td>
+                        <td>{scenario.net_output_label}</td>
+                        <td><strong>{formatTokenAmount(scenario.net_brl_t_equivalent_cents, 'BRL-T')}</strong></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
 
           <div className={styles.splitGrid}>
             <section className="panel" aria-labelledby="fx-offer-title">

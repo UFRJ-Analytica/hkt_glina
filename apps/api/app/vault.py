@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+import re
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 from typing import Any, Literal, cast
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -22,6 +23,7 @@ from app.db import (
     DemoSession,
     DemoSettlementOrder,
     DemoSuccessionCase,
+    DemoVaultHeir,
 )
 from app.legal_corpus import (
     LegalArticleView,
@@ -72,6 +74,15 @@ class HeirProfileView(BaseModel):
     relationship: str
     is_necessary_heir: bool
     is_minor: bool
+
+
+class CreateVaultHeirCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=2, max_length=120)
+    relationship: str = Field(min_length=2, max_length=120)
+    is_necessary_heir: bool = True
+    is_minor: bool = False
 
 
 class AssetAllocationItem(BaseModel):
@@ -162,6 +173,14 @@ class LegitimaAnalysisView(BaseModel):
     minimum_required_bps: int
     legitima_compliant: bool
     deficit_cents: int
+    has_minor_heir: bool = False
+    estimated_itcmd_rate_bps: int = 0
+    estimated_itcmd_cents: int = 0
+    itcmd_exempt_cents: int = 0
+    itcmd_disclaimer: str = (
+        "Estimativa didática progressiva (CF art. 155 / EC 132/2023 · 4% a 8% conforme teto do Senado). "
+        "Previdência VGBL e seguro de vida (CC art. 794) são segregados da base estimada. Não constitui cálculo fiscal oficial."
+    )
     heir_summaries: list[HeirDistributionSummary]
     alerts: list[LegalAlertView]
 
@@ -263,6 +282,7 @@ class SimulateContractCommand(BaseModel):
     guardian_approvals: int = Field(default=2, ge=0, le=3)
     disputed: bool = False
     enforce_legitima: bool = True
+    minor_representative_approved: bool = False
 
 
 class ContractRequireCheckView(BaseModel):
@@ -788,12 +808,64 @@ def ensure_vault_seeded_for_plan(db: Session, plan_id: UUID) -> list[DemoPortfol
     return created_assets
 
 
-def _asset_to_view(asset: DemoPortfolioAsset) -> PortfolioAssetView:
+def _slugify_heir_id(name: str) -> str:
+    cleaned = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+    return cleaned[:42] or "herdeiro"
+
+
+def ensure_heirs_seeded_for_plan(db: Session, plan_id: UUID) -> list[HeirProfileView]:
+    rows = list(
+        db.scalars(
+            select(DemoVaultHeir)
+            .where(DemoVaultHeir.plan_id == plan_id)
+            .order_by(DemoVaultHeir.created_at.asc(), DemoVaultHeir.id.asc())
+        )
+    )
+    if not rows:
+        base_time = datetime.now(UTC)
+        for idx, spec in enumerate(DEFAULT_HEIRS):
+            row = DemoVaultHeir(
+                id=uuid4(),
+                plan_id=plan_id,
+                heir_id=spec.heir_id,
+                name=spec.name,
+                relationship=spec.relationship,
+                is_necessary_heir=spec.is_necessary_heir,
+                is_minor=spec.is_minor,
+                created_at=base_time + timedelta(milliseconds=idx),
+            )
+            db.add(row)
+            rows.append(row)
+        db.flush()
+    return [
+        HeirProfileView(
+            heir_id=row.heir_id,
+            name=row.name,
+            relationship=row.relationship,
+            is_necessary_heir=bool(row.is_necessary_heir),
+            is_minor=bool(row.is_minor),
+        )
+        for row in rows
+    ]
+
+
+def _heir_map_from_list(heirs: list[HeirProfileView]) -> dict[str, HeirProfileView]:
+    mapping = {heir.heir_id: heir for heir in heirs}
+    if "marina_almeida" in mapping and "sofia_almeida" not in mapping:
+        mapping["sofia_almeida"] = mapping["marina_almeida"]
+    return mapping
+
+
+def _asset_to_view(
+    asset: DemoPortfolioAsset,
+    heir_by_id: dict[str, HeirProfileView] | None = None,
+) -> PortfolioAssetView:
     meta = _ASSET_CLASS_BY_CODE[asset.asset_class]
+    lookup = heir_by_id if heir_by_id is not None else _HEIR_BY_ID
     alloc_views: list[AssetAllocationView] = []
     for item in asset.allocations_json:
         heir_id = str(item["heir_id"])
-        heir = _HEIR_BY_ID.get(
+        heir = lookup.get(
             heir_id,
             HeirProfileView(
                 heir_id=heir_id,
@@ -832,8 +904,27 @@ def _asset_to_view(asset: DemoPortfolioAsset) -> PortfolioAssetView:
     )
 
 
-def analyze_legitima(assets: list[DemoPortfolioAsset]) -> LegitimaAnalysisView:
-    """Deterministic Brazilian legitima calculator (CC Arts. 1.789, 1.845, 1.846 & 794)."""
+def _estimate_progressive_itcmd(inventory_base_cents: int) -> tuple[int, int]:
+    """Didactic progressive ITCMD estimate (CF art. 155 / EC 132/2023): 4%, 6%, or 8%."""
+    if inventory_base_cents <= 0:
+        return 0, 0
+    if inventory_base_cents <= 100_000_000:  # up to R$ 1M
+        rate_bps = 400
+    elif inventory_base_cents <= 400_000_000:  # R$ 1M - R$ 4M
+        rate_bps = 600
+    else:  # above R$ 4M (constitutional ceiling 8%)
+        rate_bps = 800
+    return rate_bps, (inventory_base_cents * rate_bps) // 10_000
+
+
+def analyze_legitima(
+    assets: list[DemoPortfolioAsset],
+    heirs: list[HeirProfileView] | None = None,
+) -> LegitimaAnalysisView:
+    """Deterministic Brazilian legitima & didactic ITCMD calculator (CC Arts. 1.789, 1.845, 1.846 & 794)."""
+    active_heirs = list(heirs) if heirs is not None else list(DEFAULT_HEIRS)
+    heir_by_id = _heir_map_from_list(active_heirs)
+
     total_portfolio_cents = 0
     inventory_base_cents = 0
     outside_inventory_cents = 0
@@ -841,11 +932,11 @@ def analyze_legitima(assets: list[DemoPortfolioAsset]) -> LegitimaAnalysisView:
     necessary_heirs_inventory_cents = 0
     third_party_inventory_cents = 0
 
-    heir_inv: dict[str, int] = {heir.heir_id: 0 for heir in DEFAULT_HEIRS}
-    heir_out: dict[str, int] = {heir.heir_id: 0 for heir in DEFAULT_HEIRS}
+    heir_inv: dict[str, int] = {heir.heir_id: 0 for heir in active_heirs}
+    heir_out: dict[str, int] = {heir.heir_id: 0 for heir in active_heirs}
 
     present_classes: set[str] = set()
-    has_minor_heir = False
+    has_minor_heir = any(heir.is_minor for heir in active_heirs)
 
     for asset in assets:
         present_classes.add(asset.asset_class)
@@ -864,7 +955,7 @@ def analyze_legitima(assets: list[DemoPortfolioAsset]) -> LegitimaAnalysisView:
             heir_id = str(item["heir_id"])
             bps = int(item["bps"])
             share_cents = (cents * bps) // 10000
-            heir = _HEIR_BY_ID.get(heir_id)
+            heir = heir_by_id.get(heir_id)
             is_necessary = heir.is_necessary_heir if heir else False
             if heir and heir.is_minor and bps > 0:
                 has_minor_heir = True
@@ -889,8 +980,10 @@ def analyze_legitima(assets: list[DemoPortfolioAsset]) -> LegitimaAnalysisView:
         deficit_cents = 0
         legitima_compliant = True
 
+    itcmd_rate_bps, itcmd_cents = _estimate_progressive_itcmd(inventory_base_cents)
+
     heir_summaries: list[HeirDistributionSummary] = []
-    for heir in DEFAULT_HEIRS:
+    for heir in active_heirs:
         inv_c = heir_inv.get(heir.heir_id, 0)
         out_c = heir_out.get(heir.heir_id, 0)
         inv_bps = (inv_c * 10000) // inventory_base_cents if inventory_base_cents > 0 else 0
@@ -942,7 +1035,7 @@ def analyze_legitima(assets: list[DemoPortfolioAsset]) -> LegitimaAnalysisView:
             LegalAlertView(
                 severity="OK",
                 code="OUTSIDE_INVENTORY_SEPARATED",
-                title="Previdência VGBL / Seguro separados do cálculo da legítima",
+                title="Previdência VGBL / Seguro separados do cálculo da legítima e do ITCMD estimado",
                 detail=(
                     f"R$ {outside_inventory_cents / 100:,.2f} em previdência/seguro foram segregados "
                     "da base do inventário nos termos do art. 794 do Código Civil."
@@ -1001,7 +1094,8 @@ def analyze_legitima(assets: list[DemoPortfolioAsset]) -> LegitimaAnalysisView:
                 title="Herdeiro menor detectado: proteção judicial/cartorária obrigatória",
                 detail=(
                     "A liberação direta fica bloqueada sem representante legal validado e conformidade "
-                    "com CC arts. 1.690/1.748 e CPC art. 610."
+                    "com CC arts. 1.690/1.748 e CPC art. 610. O contrato Testnet exigirá aprovação "
+                    "de representação legal antes de executar executeSuccession()."
                 ),
                 article_codes=["CC-1690", "CPC-610"],
             )
@@ -1018,6 +1112,10 @@ def analyze_legitima(assets: list[DemoPortfolioAsset]) -> LegitimaAnalysisView:
         minimum_required_bps=minimum_required_bps,
         legitima_compliant=legitima_compliant,
         deficit_cents=deficit_cents,
+        has_minor_heir=has_minor_heir,
+        estimated_itcmd_rate_bps=itcmd_rate_bps,
+        estimated_itcmd_cents=itcmd_cents,
+        itcmd_exempt_cents=outside_inventory_cents,
         heir_summaries=heir_summaries,
         alerts=alerts,
     )
@@ -1203,6 +1301,8 @@ def _read_live_case_sync(db: Session, plan_id: UUID) -> LiveCaseSyncView | None:
 
 def read_vault_overview(db: Session, session_row: DemoSession) -> VaultOverviewView:
     assets = ensure_vault_seeded_for_plan(db, session_row.plan_id)
+    heirs = ensure_heirs_seeded_for_plan(db, session_row.plan_id)
+    heir_by_id = _heir_map_from_list(heirs)
     blocks = list(
         db.scalars(
             select(DemoChainBlock)
@@ -1210,7 +1310,7 @@ def read_vault_overview(db: Session, session_row: DemoSession) -> VaultOverviewV
             .order_by(DemoChainBlock.block_number.desc())
         )
     )
-    legitima = analyze_legitima(assets)
+    legitima = analyze_legitima(assets, heirs)
     ai_opinion = build_ai_legal_opinion(assets, legitima)
     merkle_root = compute_merkle_root([a.leaf_hash for a in assets])
     corpus_root = get_legal_corpus_view().corpus_merkle_root
@@ -1237,9 +1337,9 @@ def read_vault_overview(db: Session, session_row: DemoSession) -> VaultOverviewV
     return VaultOverviewView(
         plan_id=session_row.plan_id,
         holder_name=holder_name,
-        heirs=list(DEFAULT_HEIRS),
+        heirs=heirs,
         asset_classes=list(ASSET_CLASSES_CATALOG),
-        assets=[_asset_to_view(a) for a in assets],
+        assets=[_asset_to_view(a, heir_by_id) for a in assets],
         legitima=legitima,
         ai_opinion=ai_opinion,
         contract=contract_state,
@@ -1248,15 +1348,82 @@ def read_vault_overview(db: Session, session_row: DemoSession) -> VaultOverviewV
     )
 
 
+def register_vault_heir(
+    db: Session,
+    session_row: DemoSession,
+    command: CreateVaultHeirCommand,
+) -> VaultOverviewView:
+    ensure_vault_seeded_for_plan(db, session_row.plan_id)
+    heirs = ensure_heirs_seeded_for_plan(db, session_row.plan_id)
+    if len(heirs) >= 8:
+        raise PlanError(409, "MAX_HEIRS_REACHED", "Limite de 8 herdeiros por cofre na demonstração.")
+
+    base_slug = _slugify_heir_id(command.name)
+    existing_ids = {h.heir_id for h in heirs}
+    heir_id = base_slug
+    counter = 2
+    while heir_id in existing_ids:
+        heir_id = f"{base_slug}_{counter}"
+        counter += 1
+
+    db.add(
+        DemoVaultHeir(
+            id=uuid4(),
+            plan_id=session_row.plan_id,
+            heir_id=heir_id,
+            name=command.name.strip(),
+            relationship=command.relationship.strip(),
+            is_necessary_heir=command.is_necessary_heir,
+            is_minor=command.is_minor,
+            created_at=datetime.now(UTC),
+        )
+    )
+    db.flush()
+    return read_vault_overview(db, session_row)
+
+
+def remove_vault_heir(
+    db: Session,
+    session_row: DemoSession,
+    heir_id: str,
+) -> VaultOverviewView:
+    assets = ensure_vault_seeded_for_plan(db, session_row.plan_id)
+    heirs = ensure_heirs_seeded_for_plan(db, session_row.plan_id)
+    target = db.scalar(
+        select(DemoVaultHeir).where(
+            DemoVaultHeir.plan_id == session_row.plan_id,
+            DemoVaultHeir.heir_id == heir_id,
+        )
+    )
+    if target is None:
+        raise PlanError(404, "HEIR_NOT_FOUND", "Herdeiro não encontrado neste cofre.")
+    if len(heirs) <= 1:
+        raise PlanError(409, "MIN_ONE_HEIR", "Mantenha ao menos um herdeiro cadastrado no cofre.")
+    for asset in assets:
+        for item in asset.allocations_json:
+            if str(item["heir_id"]) == heir_id and int(item["bps"]) > 0:
+                raise PlanError(
+                    409,
+                    "HEIR_HAS_ALLOCATIONS",
+                    "Este herdeiro possui ativos alocados. Remova ou rebalanceie esses ativos antes de excluí-lo.",
+                )
+
+    db.delete(target)
+    db.flush()
+    return read_vault_overview(db, session_row)
+
+
 def register_vault_asset(
     db: Session,
     session_row: DemoSession,
     command: CreateAssetCommand,
 ) -> VaultOverviewView:
     ensure_vault_seeded_for_plan(db, session_row.plan_id)
+    heirs = ensure_heirs_seeded_for_plan(db, session_row.plan_id)
+    heir_by_id = _heir_map_from_list(heirs)
 
     for alloc in command.allocations:
-        if alloc.heir_id not in _HEIR_BY_ID:
+        if alloc.heir_id not in heir_by_id:
             raise PlanError(422, "UNKNOWN_HEIR", f"Herdeiro '{alloc.heir_id}' não pertence ao plano da demonstração.")
 
     meta = _ASSET_CLASS_BY_CODE[command.asset_class]
@@ -1308,7 +1475,7 @@ def register_vault_asset(
     )
     new_root = compute_merkle_root([a.leaf_hash for a in all_assets])
     corpus_root = get_legal_corpus_view().corpus_merkle_root
-    legitima = analyze_legitima(all_assets)
+    legitima = analyze_legitima(all_assets, heirs)
 
     _append_chain_block(
         db,
@@ -1356,7 +1523,8 @@ def remove_vault_asset(
     )
     new_root = compute_merkle_root([a.leaf_hash for a in remaining])
     corpus_root = get_legal_corpus_view().corpus_merkle_root
-    legitima = analyze_legitima(remaining)
+    heirs = ensure_heirs_seeded_for_plan(db, session_row.plan_id)
+    legitima = analyze_legitima(remaining, heirs)
     now = datetime.now(UTC)
 
     _append_chain_block(
@@ -1466,7 +1634,8 @@ def simulate_vault_contract(
 ) -> ContractSimulationView:
     """Execute deterministic Solidity require(...) trace on Continuum Testnet and anchor tx receipt."""
     assets = ensure_vault_seeded_for_plan(db, session_row.plan_id)
-    legitima = analyze_legitima(assets)
+    heirs = ensure_heirs_seeded_for_plan(db, session_row.plan_id)
+    legitima = analyze_legitima(assets, heirs)
     merkle_root = compute_merkle_root([a.leaf_hash for a in assets])
     corpus_root = get_legal_corpus_view().corpus_merkle_root
 
@@ -1519,6 +1688,17 @@ def simulate_vault_contract(
             else f"Quórum insuficiente: {command.guardian_approvals}/3 guardiões confirmados (mínimo 2).",
         ),
     ]
+    if legitima.has_minor_heir:
+        checks.append(
+            ContractRequireCheckView(
+                expression="require(!hasMinorHeir || minorRepresentativeApproved, \"MINOR_REPRESENTATIVE_REQUIRED\")",
+                revert_code="MINOR_REPRESENTATIVE_REQUIRED",
+                passed=command.minor_representative_approved,
+                detail="Representante legal de herdeiro menor aprovado (CC art. 1.690 / CPC art. 610)."
+                if command.minor_representative_approved
+                else "Herdeiro menor cadastrado: liberação bloqueada até aprovação de representante legal.",
+            )
+        )
 
     first_failed = next((c for c in checks if not c.passed), None)
     status: Literal["CONFIRMED", "REVERTED"] = "REVERTED" if first_failed else "CONFIRMED"

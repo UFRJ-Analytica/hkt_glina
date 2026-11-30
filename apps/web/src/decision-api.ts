@@ -240,6 +240,13 @@ export async function evaluateCaseDecision(caseId: string) {
   );
 }
 
+export async function fastForwardChallengeWindow(caseId: string) {
+  return read(
+    await call(`/cases/${caseId}/fast-forward-window`, { method: 'POST', headers: demoHeaders }),
+    governanceSchema,
+  );
+}
+
 export async function explainCaseDecision(caseId: string) {
   return read(
     await call(`/cases/${caseId}/explain`, { method: 'POST', headers: demoHeaders }),

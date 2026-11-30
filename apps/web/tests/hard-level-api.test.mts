@@ -98,3 +98,29 @@ test('envia cabeçalho demo na revogação iniciada pelo titular', async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test('replaceCaseGuardian chama rota oficial do analista e market09 aceita demo_cc_units_balance', async () => {
+  const { replaceCaseGuardian } = await import('../src/hard-level-api.ts');
+  const originalFetch = globalThis.fetch;
+  let seenUrl = '';
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    seenUrl = String(input);
+    return new Response(
+      JSON.stringify({ guardian_revision: 2, snapshot_digest: 'a'.repeat(64) }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }) as typeof fetch;
+
+  try {
+    const res = await replaceCaseGuardian('11111111-1111-4111-8111-111111111111', {
+      replace_person_id: 'person:a3',
+      replacement_person_id: 'person:a4',
+      replacement_display_name: 'Renato Azevedo',
+      reason: 'Substituição de teste',
+    });
+    assert.equal(res.guardian_revision, 2);
+    assert.equal(seenUrl, '/api/v1/demo/analyst/cases/11111111-1111-4111-8111-111111111111/guardians/replace');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

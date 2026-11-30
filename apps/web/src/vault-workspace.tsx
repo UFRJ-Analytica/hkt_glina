@@ -11,7 +11,9 @@ import {
   getLegalCorpus,
   getVaultOverview,
   registerVaultAsset,
+  registerVaultHeir,
   removeVaultAsset,
+  removeVaultHeir,
   shortHash,
   simulateVaultContract,
   verifyVaultChain,
@@ -54,9 +56,17 @@ export default function VaultWorkspace() {
   const [valueBrl, setValueBrl] = useState('450000');
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
-  const [pedroPct, setPedroPct] = useState('50');
-  const [marinaPct, setMarinaPct] = useState('40');
-  const [thirdPct, setThirdPct] = useState('10');
+  const [allocPcts, setAllocPcts] = useState<Record<string, string>>({
+    pedro_almeida: '50',
+    marina_almeida: '40',
+    instituto_horizonte: '10',
+  });
+
+  // Dynamic Heir Registration state
+  const [heirName, setHeirName] = useState('');
+  const [heirRelation, setHeirRelation] = useState('Cônjuge · Herdeiro necessário');
+  const [heirNecessary, setHeirNecessary] = useState(true);
+  const [heirMinor, setHeirMinor] = useState(false);
 
   // Testnet Verification & Contract Simulator state
   const [verification, setVerification] = useState<ChainVerification | null>(null);
@@ -64,6 +74,7 @@ export default function VaultWorkspace() {
   const [simEvidence, setSimEvidence] = useState(true);
   const [simGuardians, setSimGuardians] = useState(2);
   const [simDisputed, setSimDisputed] = useState(false);
+  const [simMinorRepApproved, setSimMinorRepApproved] = useState(false);
 
   function syncSimulatorFromLiveCase(data: VaultOverview) {
     if (!data.live_case) return;
@@ -110,6 +121,14 @@ export default function VaultWorkspace() {
     }
   }
 
+  function setSplitByHeir(values: Record<string, string>) {
+    const next: Record<string, string> = {};
+    for (const heir of vault?.heirs ?? []) {
+      next[heir.heir_id] = values[heir.heir_id] ?? '0';
+    }
+    setAllocPcts(next);
+  }
+
   function applyPreset(kind: 'crypto' | 'vgbl' | 'violate') {
     setError(null);
     if (kind === 'crypto') {
@@ -121,9 +140,7 @@ export default function VaultWorkspace() {
       setValueBrl('800000');
       setReference('Safe 0x9F2A...4C1E · 0.85 BTC + 12 ETH (fictício)');
       setNotes('Liberação condicionada ao contrato ContinuumSuccessionVault.');
-      setPedroPct('50');
-      setMarinaPct('50');
-      setThirdPct('0');
+      setSplitByHeir({ pedro_almeida: '50', marina_almeida: '50' });
       return;
     }
     if (kind === 'vgbl') {
@@ -135,9 +152,7 @@ export default function VaultWorkspace() {
       setValueBrl('1500000');
       setReference('Apólice #VGBL-9921-BR (fictícia)');
       setNotes('Art. 794 do Código Civil: não entra no cálculo da legítima de 50%.');
-      setPedroPct('0');
-      setMarinaPct('0');
-      setThirdPct('100');
+      setSplitByHeir({ instituto_horizonte: '100' });
       return;
     }
     // Preset to demonstrate live legitima blocker + contract revert("LEGITIMA_VIOLATED")
@@ -149,15 +164,62 @@ export default function VaultWorkspace() {
     setValueBrl('6000000');
     setReference('Matrícula RGI 77.501-SP (fictícia)');
     setNotes('Teste proposital para acionar a trava da legítima (<50% herdeiros necessários).');
-    setPedroPct('0');
-    setMarinaPct('0');
-    setThirdPct('100');
+    setSplitByHeir({ instituto_horizonte: '100' });
   }
 
-  const parsedPedro = Math.round((Number(pedroPct.replace(',', '.')) || 0) * 100);
-  const parsedMarina = Math.round((Number(marinaPct.replace(',', '.')) || 0) * 100);
-  const parsedThird = Math.round((Number(thirdPct.replace(',', '.')) || 0) * 100);
-  const allocTotalBps = parsedPedro + parsedMarina + parsedThird;
+  const activeHeirs = vault?.heirs ?? [];
+  const parsedAllocations = activeHeirs.map(heir => ({
+    heir_id: heir.heir_id,
+    bps: Math.round((Number((allocPcts[heir.heir_id] ?? '0').replace(',', '.')) || 0) * 100),
+  }));
+  const allocTotalBps = parsedAllocations.reduce((sum, item) => sum + item.bps, 0);
+
+  async function handleAddHeir(preset?: {
+    name: string;
+    relationship: string;
+    is_necessary_heir: boolean;
+    is_minor: boolean;
+  }) {
+    const payload = preset ?? {
+      name: heirName.trim(),
+      relationship: heirRelation.trim(),
+      is_necessary_heir: heirNecessary,
+      is_minor: heirMinor,
+    };
+    if (!payload.name || !payload.relationship) return;
+    setBusy(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const updated = await registerVaultHeir(payload);
+      setVault(updated);
+      setHeirName('');
+      setFeedback(
+        payload.is_minor
+          ? `Herdeiro menor "${payload.name}" adicionado! Trava legal CC art. 1.690 / CPC art. 610 ativada no cofre e no contrato Testnet.`
+          : `Herdeiro "${payload.name}" adicionado ao cofre.`,
+      );
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRemoveHeir(heirId: string) {
+    setBusy(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const updated = await removeVaultHeir(heirId);
+      setVault(updated);
+      setFeedback('Herdeiro removido do cofre.');
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handleCreateAsset(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -176,11 +238,7 @@ export default function VaultWorkspace() {
         estimated_value_brl: numericValue,
         identifier_reference: reference,
         notes,
-        allocations: [
-          { heir_id: 'pedro_almeida', bps: parsedPedro },
-          { heir_id: 'marina_almeida', bps: parsedMarina },
-          { heir_id: 'instituto_horizonte', bps: parsedThird },
-        ],
+        allocations: parsedAllocations,
       });
       setVault(updated);
       setVerification(null);
@@ -238,6 +296,7 @@ export default function VaultWorkspace() {
         guardian_approvals: simGuardians,
         disputed: simDisputed,
         enforce_legitima: true,
+        minor_representative_approved: simMinorRepApproved,
       });
       setSimulation(result);
       const refreshed = await getVaultOverview();
@@ -326,9 +385,15 @@ export default function VaultWorkspace() {
             <small>VGBL / Seguro · Livre destinação</small>
           </div>
           <div className={styles.metricTile}>
-            <span>Programável On-Chain (Web3)</span>
-            <strong>{formatBrlFromCents(vault.legitima.programmable_onchain_cents)}</strong>
-            <small>Quórum 2/3 guardiões + Smart Contract</small>
+            <span>Estimativa ITCMD (CF art. 155)</span>
+            <strong>
+              {formatBrlFromCents(vault.legitima.estimated_itcmd_cents ?? 0)}{' '}
+              ({formatPercentBps(vault.legitima.estimated_itcmd_rate_bps ?? 0)})
+            </strong>
+            <small>
+              Didático progressivo · Isento (VGBL art. 794):{' '}
+              {formatBrlFromCents(vault.legitima.itcmd_exempt_cents ?? 0)}
+            </small>
           </div>
           <div className={styles.metricTile}>
             <span>Blocos na Continuum Testnet</span>
@@ -340,8 +405,9 @@ export default function VaultWorkspace() {
         <div className={styles.legitimaBox}>
           <div className={styles.legitimaHead}>
             <span>
-              Herdeiros necessários (Pedro + Marina) na base inventariável:{' '}
+              Herdeiros necessários ({vault.heirs.filter(h => h.is_necessary_heir).map(h => h.name.split(' ')[0]).join(' + ')}) na base inventariável:{' '}
               <strong>{formatPercentBps(vault.legitima.necessary_heirs_share_bps)}</strong>
+              {vault.legitima.has_minor_heir ? ' · ⚠ Menor detectado (CC art. 1.690)' : ''}
             </span>
             <span>Piso legal: 50% (CC arts. 1.845–1.846)</span>
           </div>
@@ -632,39 +698,23 @@ export default function VaultWorkspace() {
                 <div className={styles.field}>
                   <label>Divisão entre herdeiros (soma deve ser 100%)</label>
                   <div className={styles.twoCol}>
-                    <div>
-                      <span className="small muted">Pedro (Filho · Necessário)</span>
-                      <div className="input-wrap">
-                        <input
-                          aria-label="Percentual de Pedro Almeida"
-                          value={pedroPct}
-                          onChange={e => setPedroPct(e.target.value)}
-                        />
-                        <span>%</span>
+                    {vault.heirs.map(heir => (
+                      <div key={heir.heir_id}>
+                        <span className="small muted">
+                          {heir.name} {heir.is_minor ? '· Menor' : heir.is_necessary_heir ? '· Necessário' : '· Terceiro'}
+                        </span>
+                        <div className="input-wrap">
+                          <input
+                            aria-label={`Percentual de ${heir.name}`}
+                            value={allocPcts[heir.heir_id] ?? '0'}
+                            onChange={e =>
+                              setAllocPcts(prev => ({ ...prev, [heir.heir_id]: e.target.value }))
+                            }
+                          />
+                          <span>%</span>
+                        </div>
                       </div>
-                    </div>
-                    <div>
-                      <span className="small muted">Marina (Filha · Necessária)</span>
-                      <div className="input-wrap">
-                        <input
-                          aria-label="Percentual de Marina Almeida"
-                          value={marinaPct}
-                          onChange={e => setMarinaPct(e.target.value)}
-                        />
-                        <span>%</span>
-                      </div>
-                    </div>
-                    <div>
-                      <span className="small muted">Instituto (Terceiro)</span>
-                      <div className="input-wrap">
-                        <input
-                          aria-label="Percentual do Instituto Horizonte"
-                          value={thirdPct}
-                          onChange={e => setThirdPct(e.target.value)}
-                        />
-                        <span>%</span>
-                      </div>
-                    </div>
+                    ))}
                   </div>
                   <p className="small muted" role="status">
                     Soma atual: <strong>{formatPercentBps(allocTotalBps)}</strong>{' '}
@@ -685,8 +735,29 @@ export default function VaultWorkspace() {
             </section>
 
             <section className="panel" aria-labelledby="heir-summary-heading">
-              <p className="eyebrow">Resumo consolidado por herdeiro</p>
-              <h2 id="heir-summary-heading">Repasse projetado</h2>
+              <div className="panel-top">
+                <div>
+                  <p className="eyebrow">Herdeiros dinâmicos &amp; proteção de menor (CC art. 1.690)</p>
+                  <h2 id="heir-summary-heading">Repasse projetado ({vault.heirs.length})</h2>
+                </div>
+                {!vault.legitima.has_minor_heir && (
+                  <button
+                    type="button"
+                    className={styles.presetBtn}
+                    disabled={busy}
+                    onClick={() =>
+                      handleAddHeir({
+                        name: 'Lucas Almeida (Menor)',
+                        relationship: 'Filho menor · Herdeiro necessário',
+                        is_necessary_heir: true,
+                        is_minor: true,
+                      })
+                    }
+                  >
+                    + Adicionar herdeiro menor (testar trava CC 1.690)
+                  </button>
+                )}
+              </div>
               <table className="comparison">
                 <thead>
                   <tr>
@@ -694,13 +765,15 @@ export default function VaultWorkspace() {
                     <th>Inventário</th>
                     <th>Fora inv.</th>
                     <th>Total</th>
+                    <th aria-label="Ações" />
                   </tr>
                 </thead>
                 <tbody>
                   {vault.legitima.heir_summaries.map(heir => (
                     <tr key={heir.heir_id}>
                       <th>
-                        {heir.heir_name}
+                        {heir.heir_name}{' '}
+                        {heir.is_minor && <span className="badge badge-demo">Menor</span>}
                         <div className="small muted">{heir.relationship}</div>
                       </th>
                       <td>
@@ -708,10 +781,79 @@ export default function VaultWorkspace() {
                       </td>
                       <td>{formatBrlFromCents(heir.outside_inventory_cents)}</td>
                       <td>{formatBrlFromCents(heir.total_cents)}</td>
+                      <td>
+                        {heir.total_cents === 0 && vault.heirs.length > 1 && (
+                          <button
+                            type="button"
+                            className={styles.deleteBtn}
+                            disabled={busy}
+                            onClick={() => handleRemoveHeir(heir.heir_id)}
+                          >
+                            Remover
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+
+              <details style={{ marginTop: '0.85rem' }}>
+                <summary className="small" style={{ cursor: 'pointer', fontWeight: 700 }}>
+                  + Cadastrar outro herdeiro (cônjuge, filho menor ou terceiro)
+                </summary>
+                <div className={styles.formGrid} style={{ marginTop: '0.65rem' }}>
+                  <div className={styles.twoCol}>
+                    <div className={styles.field}>
+                      <label htmlFor="new-heir-name">Nome fictício</label>
+                      <input
+                        id="new-heir-name"
+                        className="text-input"
+                        placeholder="Ex.: Cláudia Almeida"
+                        value={heirName}
+                        onChange={e => setHeirName(e.target.value)}
+                      />
+                    </div>
+                    <div className={styles.field}>
+                      <label htmlFor="new-heir-rel">Vínculo</label>
+                      <input
+                        id="new-heir-rel"
+                        className="text-input"
+                        value={heirRelation}
+                        onChange={e => setHeirRelation(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div className={styles.twoCol}>
+                    <label className={styles.toggleRow}>
+                      <span>Herdeiro necessário (CC art. 1.845)</span>
+                      <input
+                        type="checkbox"
+                        checked={heirNecessary}
+                        onChange={e => setHeirNecessary(e.target.checked)}
+                      />
+                    </label>
+                    <label className={styles.toggleRow}>
+                      <span>Menor de idade (CC art. 1.690)</span>
+                      <input
+                        type="checkbox"
+                        checked={heirMinor}
+                        onChange={e => setHeirMinor(e.target.checked)}
+                      />
+                    </label>
+                  </div>
+                  <div className="actions">
+                    <button
+                      type="button"
+                      className="button secondary compact-btn"
+                      disabled={busy || heirName.trim().length < 2}
+                      onClick={() => handleAddHeir()}
+                    >
+                      Adicionar herdeiro ao cofre
+                    </button>
+                  </div>
+                </div>
+              </details>
             </section>
           </div>
         </div>
@@ -940,6 +1082,17 @@ export default function VaultWorkspace() {
                     onChange={e => setSimDisputed(e.target.checked)}
                   />
                 </label>
+
+                {vault.legitima.has_minor_heir && (
+                  <label className={styles.toggleRow}>
+                    <span>Representante legal do menor aprovado (CC art. 1.690)</span>
+                    <input
+                      type="checkbox"
+                      checked={simMinorRepApproved}
+                      onChange={e => setSimMinorRepApproved(e.target.checked)}
+                    />
+                  </label>
+                )}
               </div>
 
               <div className="actions">

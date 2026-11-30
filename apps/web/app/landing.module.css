@@ -671,8 +671,84 @@
   line-height: 1.55;
 }
 
+/* Technology vs Law comparison cards */
+.limitsGrid {
+  margin-top: 1.5rem;
+  display: grid;
+  gap: 1.1rem;
+}
+
+.limitsCard {
+  padding: clamp(1.3rem, 3vw, 1.65rem);
+  border-radius: 26px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+}
+
+.limitsTech {
+  background: linear-gradient(160deg, #f4fcf8 0%, #eaf9f2 100%);
+  border-color: var(--mint-line);
+}
+
+.limitsLaw {
+  background: linear-gradient(160deg, #f6f4ff 0%, #ede9ff 100%);
+  border-color: #d6cefb;
+}
+
+.limitsCard h3 {
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.limitsList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.limitsList li {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--ink);
+  padding-left: 1.25rem;
+  position: relative;
+}
+
+.limitsList li::before {
+  content: '•';
+  position: absolute;
+  left: 0.25rem;
+  font-weight: 900;
+  color: var(--accent);
+}
+
+.limitsWarning {
+  margin-top: 1rem;
+  padding: 1rem 1.2rem;
+  border-radius: 18px;
+  background: rgba(28, 21, 46, 0.94);
+  color: #f4f1ff;
+  border: 1px solid rgba(171, 159, 242, 0.28);
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.limitsWarning strong {
+  color: #c8bfff;
+}
+
 @media (min-width: 38rem) {
   .profiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .limitsGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

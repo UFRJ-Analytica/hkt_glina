@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   CASE_STATUS_LABELS,
   approveFinalReview,
   approveMinorRepresentation,
   evaluateCaseDecision,
   explainCaseDecision,
+  fastForwardChallengeWindow,
   openContestation,
   resolveContestation,
   revokeCase,
@@ -53,6 +54,29 @@ export default function DecisionGovernancePanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [liveRemaining, setLiveRemaining] = useState(governance.decision.challenge_remaining_seconds);
+
+  useEffect(() => {
+    const computeRemaining = () => {
+      if (!governance.decision.challenge_until) return 0;
+      const ms = new Date(governance.decision.challenge_until).getTime() - Date.now();
+      return Math.max(0, Math.ceil(ms / 1000));
+    };
+    setLiveRemaining(
+      governance.decision.challenge_until
+        ? computeRemaining()
+        : governance.decision.challenge_remaining_seconds,
+    );
+    if (!governance.decision.challenge_until || governance.decision.challenge_remaining_seconds <= 0) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      const next = computeRemaining();
+      setLiveRemaining(next);
+      if (next <= 0) window.clearInterval(timer);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [governance.decision.challenge_until, governance.decision.challenge_remaining_seconds]);
 
   async function requestExplanation() {
     if (busy) return;
@@ -134,8 +158,8 @@ export default function DecisionGovernancePanel({
             <span className="eyebrow">Janela de contestação</span>
             <strong>
               {decision.challenge_until
-                ? decision.challenge_remaining_seconds > 0
-                  ? `${decision.challenge_remaining_seconds} s restantes`
+                ? liveRemaining > 0
+                  ? `${liveRemaining} s restantes (ao vivo)`
                   : 'Prazo encerrado'
                 : 'Não iniciada'}
             </strong>
@@ -183,6 +207,19 @@ export default function DecisionGovernancePanel({
           >
             {busy ? 'Avaliando…' : 'Reavaliar política e janela agora'}
           </button>
+          {decision.challenge_until && liveRemaining > 0 && !governance.revoked && governance.case_status !== 'DISPUTED' && (
+            <button
+              type="button"
+              className="button secondary"
+              disabled={busy}
+              onClick={() => runAction(
+                () => fastForwardChallengeWindow(governance.case_id),
+                'Janela de contestação avançada em modo demonstração (evento auditado DEMO_WINDOW_FAST_FORWARD) e política reavaliada.',
+              )}
+            >
+              {busy ? 'Avançando…' : 'Avançar janela de contestação (Simulação Demo)'}
+            </button>
+          )}
           <button
             type="button"
             className="button secondary"

@@ -25,8 +25,27 @@ export default function InvitationPortal() {
   const [verifiedData, setVerifiedData] = useState<VerifiedBeneficiaryState | null>(null);
   const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [vcPresented, setVcPresented] = useState(true);
+  const [docChecked, setDocChecked] = useState(true);
+  const [livenessState, setLivenessState] = useState<'idle' | 'scanning' | 'passed'>('idle');
+  const [vcPresented, setVcPresented] = useState(false);
   const [error, setError] = useState<unknown>(null);
+
+  const identityReady = docChecked && livenessState === 'passed' && vcPresented;
+
+  function runSimulatedLiveness() {
+    if (livenessState !== 'idle') return;
+    setLivenessState('scanning');
+    window.setTimeout(() => {
+      setLivenessState('passed');
+      setVcPresented(true);
+    }, 550);
+  }
+
+  function completeAllIdentitySteps() {
+    setDocChecked(true);
+    setLivenessState('passed');
+    setVcPresented(true);
+  }
 
   useEffect(() => {
     const fragment = window.location.hash.slice(1);
@@ -129,23 +148,82 @@ export default function InvitationPortal() {
       </> : <p className="lead" role="status">Consultando acesso…</p>)}
       {stage === 'ready' && <>
         <p className="lead">Há uma comunicação reservada para você. Para proteger sua privacidade, nenhum detalhe do caso é exibido antes da conferência de identidade e vínculo.</p>
-        <div className="notice info-notice" style={{ marginTop: '1rem' }}>
-          <p className="eyebrow">Prova independente de identidade · W3C Verifiable Credential (Sintética)</p>
-          <p className="small" style={{ marginTop: '0.3rem' }}>
-            Para vincular este convite de uso único ao beneficiário indicado (sem biometria real), apresente a credencial verificável sintética da demonstração.
-          </p>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', marginTop: '0.6rem', fontWeight: 650, fontSize: '0.88rem' }}>
-            <input
-              type="checkbox"
-              checked={vcPresented}
-              onChange={e => setVcPresented(e.target.checked)}
-            />
-            Apresentar Credencial Verificável sintética (<code>did:continuum:demo:beneficiary</code>)
-          </label>
+        <div className={styles.identityBox} aria-label="Prova independente de identidade em 3 etapas simuladas">
+          <div className={styles.identityHead}>
+            <div>
+              <p className="eyebrow">Prova independente de identidade · 3 etapas (Simulação sem câmera/biometria real)</p>
+              <p className="small muted">
+                O beneficiário comprova identidade antes de vincular o convite de uso único, sem coletar biometria real nem documentos verdadeiros.
+              </p>
+            </div>
+            {!identityReady && (
+              <button
+                type="button"
+                className="button secondary compact-btn"
+                onClick={completeAllIdentitySteps}
+              >
+                Completar 3 etapas demo
+              </button>
+            )}
+          </div>
+
+          <ol className={styles.identitySteps}>
+            <li className={`${styles.identityStep} ${docChecked ? styles.identityStepDone : ''}`}>
+              <div className={styles.identityMeta}>
+                <strong>1. Documento sintético conferido</strong>
+                <span>RG / Passaporte fictício · Hash documental validado localmente (sem upload real)</span>
+              </div>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, fontSize: '0.84rem' }}>
+                <input
+                  type="checkbox"
+                  checked={docChecked}
+                  onChange={e => setDocChecked(e.target.checked)}
+                />
+                {docChecked ? 'Conferido' : 'Confirmar'}
+              </label>
+            </li>
+
+            <li className={`${styles.identityStep} ${livenessState === 'passed' ? styles.identityStepDone : ''}`}>
+              <div className={styles.identityMeta}>
+                <strong>2. Prova de vida simulada (Liveness Check Demo)</strong>
+                <span>Reconhecimento facial simulado (sem acesso à câmera e sem dados biométricos reais)</span>
+              </div>
+              {livenessState === 'passed' ? (
+                <span className={styles.livenessBadge}>✓ Liveness sintético aprovado</span>
+              ) : (
+                <button
+                  type="button"
+                  className="button secondary compact-btn"
+                  disabled={livenessState === 'scanning'}
+                  onClick={runSimulatedLiveness}
+                >
+                  {livenessState === 'scanning' ? 'Verificando liveness…' : 'Executar prova de vida simulada'}
+                </button>
+              )}
+            </li>
+
+            <li className={`${styles.identityStep} ${vcPresented ? styles.identityStepDone : ''}`}>
+              <div className={styles.identityMeta}>
+                <strong>3. Credencial Verificável W3C VC v2</strong>
+                <span>
+                  Emite atestado assinado <code>did:continuum:demo:beneficiary</code> vinculado ao convite
+                </span>
+              </div>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, fontSize: '0.84rem' }}>
+                <input
+                  type="checkbox"
+                  checked={vcPresented}
+                  disabled={livenessState !== 'passed'}
+                  onChange={e => setVcPresented(e.target.checked)}
+                />
+                {vcPresented ? 'W3C VC pronta' : 'Aguardando etapa 2'}
+              </label>
+            </li>
+          </ol>
         </div>
         <p className="muted small invitation-note">O convite só pode ser usado uma vez. Depois de abrir, volte neste mesmo navegador para retomar seu acesso.</p>
         <ErrorNotice error={error} />
-        <div className="actions"><button className="button primary" type="button" disabled={busy || !vcPresented} onClick={openInvitation}>{busy ? 'Validando credencial e abrindo…' : 'Apresentar credencial e abrir convite'}</button></div>
+        <div className="actions"><button className="button primary" type="button" disabled={busy || !identityReady} onClick={openInvitation}>{busy ? 'Validando credencial e abrindo…' : 'Confirmar identidade e abrir convite'}</button></div>
       </>}
       {stage === 'unavailable' && <>
         <p className="lead">Não foi possível abrir este convite. Ele pode estar incompleto, expirado ou já ter sido usado.</p>

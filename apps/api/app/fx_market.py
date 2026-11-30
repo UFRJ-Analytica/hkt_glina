@@ -81,7 +81,33 @@ class FxWalletView(BaseModel):
     kyc_status: KycStatus
     usd_t_balance_cents: int
     brl_t_balance_cents: int
+    demo_cc_units_balance: int = 0
     updated_at: datetime
+
+
+class EconomicPricingScenarioView(BaseModel):
+    code: Literal["PORTABILITY", "REDEMPTION_MARKET09", "REDEMPTION_RETAIL_BENCHMARK"]
+    label: str
+    early_redemption_penalty_bps: int
+    penalty_usd_t_cents: int
+    fx_spread_bps: int
+    effective_rate_brl_per_usd: float
+    net_output_label: str
+    net_brl_t_equivalent_cents: int
+    total_friction_bps: int
+    rationale: str
+
+
+class EconomicComparisonView(BaseModel):
+    reference_units: int
+    nav_usd_t_per_unit: int
+    gross_usd_t_cents: int
+    screen_rate_brl_per_usd: float
+    market09_rate_brl_per_usd: float
+    early_redemption_penalty_bps: int
+    savings_market09_vs_retail_brl_cents: int
+    scenarios: list[EconomicPricingScenarioView]
+    methodology_note: str
 
 
 class FxTransferView(BaseModel):
@@ -117,6 +143,7 @@ class FxMarketOverviewView(BaseModel):
     disclaimer: str
     wallets: list[FxWalletView]
     orders: list[FxOrderView]
+    economic_comparison: EconomicComparisonView | None = None
 
 
 class CreateFxOfferCommand(BaseModel):
@@ -167,7 +194,92 @@ def _wallet_to_view(wallet: DemoFxWallet) -> FxWalletView:
         kyc_status=cast(KycStatus, wallet.kyc_status),
         usd_t_balance_cents=int(wallet.usd_t_balance_cents),
         brl_t_balance_cents=int(wallet.brl_t_balance_cents),
+        demo_cc_units_balance=int(getattr(wallet, "demo_cc_units_balance", 0) or 0),
         updated_at=wallet.updated_at,
+    )
+
+
+def build_economic_comparison() -> EconomicComparisonView:
+    """Open numerical pricing rule comparing Portability vs. Market 09 Redemption vs. Retail FX."""
+    units = 600
+    nav = 10
+    gross_usd_t_cents = units * nav * 100  # 6,000.00 USD-T
+    screen_rate = 5.50
+    market09_rate = 5.48
+    retail_rate = 5.28
+    penalty_bps = 200  # 2.00% fictitious early redemption penalty (Policy A)
+    penalty_usd_t_cents = (gross_usd_t_cents * penalty_bps) // 10_000  # 120.00 USD-T
+    net_usd_t_cents = gross_usd_t_cents - penalty_usd_t_cents  # 5,880.00 USD-T
+
+    portability_brl_eq = round(gross_usd_t_cents * screen_rate)  # 33,000.00 BRL-T notional
+    market09_brl = round(net_usd_t_cents * market09_rate)  # 32,222.40 BRL-T
+    retail_brl = round(net_usd_t_cents * retail_rate)  # 31,046.40 BRL-T
+    market09_spread_bps = round(((screen_rate - market09_rate) / screen_rate) * 10_000)  # 36 bps
+    retail_spread_bps = round(((screen_rate - retail_rate) / screen_rate) * 10_000)  # 400 bps
+
+    market09_friction_bps = round(((portability_brl_eq - market09_brl) / portability_brl_eq) * 10_000)
+    retail_friction_bps = round(((portability_brl_eq - retail_brl) / portability_brl_eq) * 10_000)
+
+    return EconomicComparisonView(
+        reference_units=units,
+        nav_usd_t_per_unit=nav,
+        gross_usd_t_cents=gross_usd_t_cents,
+        screen_rate_brl_per_usd=screen_rate,
+        market09_rate_brl_per_usd=market09_rate,
+        early_redemption_penalty_bps=penalty_bps,
+        savings_market09_vs_retail_brl_cents=market09_brl - retail_brl,
+        scenarios=[
+            EconomicPricingScenarioView(
+                code="PORTABILITY",
+                label="Portabilidade integral (Cotas DEMO-CC)",
+                early_redemption_penalty_bps=0,
+                penalty_usd_t_cents=0,
+                fx_spread_bps=0,
+                effective_rate_brl_per_usd=screen_rate,
+                net_output_label="600 cotas DEMO-CC (sem venda forçada)",
+                net_brl_t_equivalent_cents=portability_brl_eq,
+                total_friction_bps=0,
+                rationale=(
+                    "Preserva 100% da posição em moeda forte e zera penalidade de carência + spread cambial. "
+                    "Ideal quando o beneficiário não precisa de liquidez imediata em reais."
+                ),
+            ),
+            EconomicPricingScenarioView(
+                code="REDEMPTION_MARKET09",
+                label="Resgate antecipado + Mercado 09 (DvP)",
+                early_redemption_penalty_bps=penalty_bps,
+                penalty_usd_t_cents=penalty_usd_t_cents,
+                fx_spread_bps=market09_spread_bps,
+                effective_rate_brl_per_usd=market09_rate,
+                net_output_label="5.880,00 USD-T → 32.222,40 BRL-T",
+                net_brl_t_equivalent_cents=market09_brl,
+                total_friction_bps=market09_friction_bps,
+                rationale=(
+                    "Paga 2,00% de penalidade contratual de carência, mas converte USD-T→BRL-T com spread "
+                    "institucional de ~0,36% e liquidação atômica DvP entre carteiras KYC."
+                ),
+            ),
+            EconomicPricingScenarioView(
+                code="REDEMPTION_RETAIL_BENCHMARK",
+                label="Referência didática · Câmbio varejo tradicional",
+                early_redemption_penalty_bps=penalty_bps,
+                penalty_usd_t_cents=penalty_usd_t_cents,
+                fx_spread_bps=retail_spread_bps,
+                effective_rate_brl_per_usd=retail_rate,
+                net_output_label="5.880,00 USD-T → 31.046,40 BRL-T",
+                net_brl_t_equivalent_cents=retail_brl,
+                total_friction_bps=retail_friction_bps,
+                rationale=(
+                    "Referência ilustrativa com spread bancário de 4,00% sobre a taxa de tela (5,50 → 5,28). "
+                    "Mostra a economia transparente do Mercado 09 para quem precisa liquidar em reais."
+                ),
+            ),
+        ],
+        methodology_note=(
+            "Regra econômica aberta (fictícia): Taxa de tela = 5,50 BRL-T/USD-T · "
+            "Penalidade de carência (<90 dias, Regra A) = 2,00% · "
+            "Spread Mercado 09 = 0,36% (5,48) · Spread varejo ilustrativo = 4,00% (5,28)."
+        ),
     )
 
 
@@ -221,6 +333,7 @@ def read_fx_market_overview(db: Session) -> FxMarketOverviewView:
         ),
         wallets=[_wallet_to_view(w) for w in wallets],
         orders=[_order_to_view(db, o) for o in orders],
+        economic_comparison=build_economic_comparison(),
     )
 
 
@@ -442,6 +555,25 @@ def credit_fx_wallet_from_redemption(
     credit_cents = int(usd_t_units) * 100
     if credit_cents > 0:
         wallet.usd_t_balance_cents += credit_cents
+        wallet.updated_at = timestamp
+        db.flush()
+    _ = settlement_order_id
+    return wallet
+
+
+def credit_fx_wallet_from_portability(
+    db: Session,
+    *,
+    units: int,
+    settlement_order_id: UUID,
+    timestamp: datetime,
+    wallet_address: str = PEDRO_WALLET,
+) -> DemoFxWallet:
+    """Credit ported DEMO-CC position units to a KYC-approved wallet on Market 09."""
+    ensure_fx_market_seeded(db)
+    wallet = _require_approved_wallet(db, wallet_address, lock=True)
+    if int(units) > 0:
+        wallet.demo_cc_units_balance = int(wallet.demo_cc_units_balance or 0) + int(units)
         wallet.updated_at = timestamp
         db.flush()
     _ = settlement_order_id

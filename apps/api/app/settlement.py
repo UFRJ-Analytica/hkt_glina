@@ -18,7 +18,11 @@ from app.db import (
 )
 from app.decisions import _build_facts
 from app.extraction import allocate_units
-from app.fx_market import PEDRO_WALLET, credit_fx_wallet_from_redemption
+from app.fx_market import (
+    PEDRO_WALLET,
+    credit_fx_wallet_from_portability,
+    credit_fx_wallet_from_redemption,
+)
 from app.plans import PlanError, digest, session_plan
 from app.policies import (
     CaseStatus,
@@ -95,6 +99,7 @@ class SettlementReceiptView(BaseModel):
     ledger_entries: list[LedgerEntryView]
     fx_market_wallet: str | None = None
     fx_market_credited_usd_t_cents: int | None = None
+    fx_market_credited_cc_units: int | None = None
 
 
 class BeneficiarySettlementOverview(BaseModel):
@@ -522,6 +527,7 @@ def execute_simulated_settlement(
 
     fx_wallet_addr: str | None = None
     fx_credited_cents: int | None = None
+    fx_credited_cc_units: int | None = None
     if command.kind == "REDEMPTION":
         credited_wallet = credit_fx_wallet_from_redemption(
             db,
@@ -532,6 +538,16 @@ def execute_simulated_settlement(
         )
         fx_wallet_addr = credited_wallet.wallet_address
         fx_credited_cents = selected.net_amount * 100
+    else:
+        credited_wallet = credit_fx_wallet_from_portability(
+            db,
+            units=selected.units,
+            settlement_order_id=order_id,
+            timestamp=timestamp,
+            wallet_address=PEDRO_WALLET,
+        )
+        fx_wallet_addr = credited_wallet.wallet_address
+        fx_credited_cc_units = selected.units
 
     receipt = SettlementReceiptView(
         order_id=order_id,
@@ -573,6 +589,7 @@ def execute_simulated_settlement(
         ],
         fx_market_wallet=fx_wallet_addr,
         fx_market_credited_usd_t_cents=fx_credited_cents,
+        fx_market_credited_cc_units=fx_credited_cc_units,
     )
 
     order = DemoSettlementOrder(
