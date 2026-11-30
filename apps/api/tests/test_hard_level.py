@@ -166,7 +166,7 @@ def test_custom_policy_c_crud_immutability_and_comparison(client: TestClient) ->
     # Verify the Analyst Console sees and evaluates the real Country C case via the declarative engine
     with TestClient(client.app) as clara:
         assert clara.post(f"{ANALYST}/session", headers=DEMO, json={"profile": "analyst_clara"}).status_code == 201
-        gov = clara.get(f"{ANALYST}/cases/{opened_body['case_id']}/governance")
+        gov = clara.get(f"{ANALYST}/cases/{opened_body['case_id']}/decision")
         assert gov.status_code == 200
         assert gov.json()["decision"]["policy_id"] == policy_id
         assert gov.json()["decision"]["outcome"] == "PENDING"
