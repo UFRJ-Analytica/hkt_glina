@@ -401,7 +401,7 @@ def test_fast_forward_window_and_portability_credits_market09_and_dynamic_minor_
     client: TestClient,
 ) -> None:
     """Verify audited fast-forward window, Portability->Market09 credit, open pricing, and minor vault heir."""
-    start(client)
+    plan = start(client)
 
     # 1. Dynamic minor heir in /cofre triggers MINOR_PROTECTION_REQUIRED and Solidity revert until approved
     add_heir = client.post(
@@ -453,7 +453,7 @@ def test_fast_forward_window_and_portability_credits_market09_and_dynamic_minor_
     report = client.post(
         EVENT,
         headers=headers(),
-        json={"note": "Evento para teste de avanço auditado da janela e portabilidade."},
+        json={"expected_plan_id": plan["plan_id"], "expected_revision": plan["revision"]},
     )
     assert report.status_code == 201
     case_id = report.json()["case_id"]
