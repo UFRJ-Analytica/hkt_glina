@@ -490,11 +490,13 @@ _SEED_ASSETS: tuple[dict[str, Any], ...] = (
 
 
 def _load_contract_source() -> tuple[str, str]:
+    here = Path(__file__).resolve()
     candidates = [
-        Path(__file__).resolve().parent / "contracts" / "ContinuumSuccessionVault.sol",
-        Path(__file__).resolve().parents[3] / "contracts" / "ContinuumSuccessionVault.sol",
+        here.parent / "contracts" / "ContinuumSuccessionVault.sol",
         Path("/app/app/contracts/ContinuumSuccessionVault.sol"),
     ]
+    if len(here.parents) > 3:
+        candidates.append(here.parents[3] / "contracts" / "ContinuumSuccessionVault.sol")
     for path in candidates:
         if path.exists():
             source = path.read_text(encoding="utf-8")
