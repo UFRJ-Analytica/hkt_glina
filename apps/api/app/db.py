@@ -3,6 +3,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     DateTime,
     ForeignKey,
@@ -343,6 +344,49 @@ class DemoLedgerEntry(Base):
     asset_code: Mapped[str] = mapped_column(String(32))
     delta: Mapped[int] = mapped_column(Integer)
     balance_after: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class DemoPortfolioAsset(Base):
+    __tablename__ = "demo_portfolio_assets"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    plan_id: Mapped[UUID] = mapped_column(
+        ForeignKey("demo_plan_sessions.plan_id", ondelete="CASCADE")
+    )
+    asset_class: Mapped[str] = mapped_column(String(32))
+    title: Mapped[str] = mapped_column(String(160))
+    custodian: Mapped[str] = mapped_column(String(160))
+    jurisdiction: Mapped[str] = mapped_column(String(24))
+    succession_regime: Mapped[str] = mapped_column(String(32))
+    estimated_value_cents: Mapped[int] = mapped_column(BigInteger)
+    currency_code: Mapped[str] = mapped_column(String(12), default="BRL")
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    allocations_json: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    leaf_hash: Mapped[str] = mapped_column(String(66))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class DemoChainBlock(Base):
+    __tablename__ = "demo_chain_blocks"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    plan_id: Mapped[UUID] = mapped_column(
+        ForeignKey("demo_plan_sessions.plan_id", ondelete="CASCADE")
+    )
+    block_number: Mapped[int] = mapped_column(Integer)
+    tx_hash: Mapped[str] = mapped_column(String(66))
+    block_hash: Mapped[str] = mapped_column(String(66))
+    prev_hash: Mapped[str] = mapped_column(String(66))
+    merkle_root: Mapped[str] = mapped_column(String(66))
+    legal_corpus_root: Mapped[str] = mapped_column(String(66))
+    contract_address: Mapped[str] = mapped_column(String(42))
+    contract_method: Mapped[str] = mapped_column(String(64))
+    event_type: Mapped[str] = mapped_column(String(48))
+    status: Mapped[str] = mapped_column(String(24))
+    gas_used: Mapped[int] = mapped_column(Integer)
+    payload_summary: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

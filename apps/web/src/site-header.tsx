@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Início' },
+  { href: '/cofre', label: 'Cofre & Blockchain' },
   { href: '/plano', label: 'Titular' },
   { href: '/analista', label: 'Institucional' },
   { href: '/guardiao', label: 'Guardião' },

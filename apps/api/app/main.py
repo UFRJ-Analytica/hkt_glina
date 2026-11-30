@@ -75,6 +75,7 @@ from app.guardians import (
     start_guardian_session,
     submit_guardian_confirmation,
 )
+from app.legal_corpus import LegalCorpusView, get_legal_corpus_view
 from app.ops import (
     OPS_COOKIE,
     OPS_SESSION_SECONDS,
@@ -109,6 +110,18 @@ from app.succession import (
     read_case,
     redeem_invitation,
     report_case,
+)
+from app.vault import (
+    ChainVerificationView,
+    ContractSimulationView,
+    CreateAssetCommand,
+    SimulateContractCommand,
+    VaultOverviewView,
+    read_vault_overview,
+    register_vault_asset,
+    remove_vault_asset,
+    simulate_vault_contract,
+    verify_vault_chain,
 )
 
 COOKIE = "continuum_demo"
@@ -810,6 +823,95 @@ def create_app(
     ) -> OpsCorrelatedEventView:
         response.headers["Cache-Control"] = "no-store"
         return read_correlated_event(db, token, correlation_id)
+
+    @app.get("/api/v1/legal/corpus", responses=failures)
+    def get_legal_corpus(
+        response: Response,
+        query: str | None = None,
+        asset_class: str | None = None,
+    ) -> LegalCorpusView:
+        response.headers["Cache-Control"] = "no-store"
+        return get_legal_corpus_view(query=query, asset_class=asset_class)
+
+    @app.get("/api/v1/vault/overview", responses=failures)
+    def get_vault_overview(
+        response: Response,
+        db: DatabaseSession,
+        token: Annotated[str | None, Cookie(alias=COOKIE)] = None,
+    ) -> VaultOverviewView:
+        with db.begin():
+            session = load_session(db, token)
+            overview = read_vault_overview(db, session)
+        response.headers["Cache-Control"] = "no-store"
+        return overview
+
+    @app.post(
+        "/api/v1/vault/assets",
+        status_code=201,
+        responses=failures,
+        dependencies=[Depends(require_demo_header)],
+    )
+    def post_vault_asset(
+        command: CreateAssetCommand,
+        response: Response,
+        db: DatabaseSession,
+        token: Annotated[str | None, Cookie(alias=COOKIE)] = None,
+    ) -> VaultOverviewView:
+        with db.begin():
+            session = load_session(db, token)
+            overview = register_vault_asset(db, session, command)
+        response.headers["Cache-Control"] = "no-store"
+        return overview
+
+    @app.delete(
+        "/api/v1/vault/assets/{asset_id}",
+        responses=case_failures,
+        dependencies=[Depends(require_demo_header)],
+    )
+    def delete_vault_asset(
+        asset_id: UUID,
+        response: Response,
+        db: DatabaseSession,
+        token: Annotated[str | None, Cookie(alias=COOKIE)] = None,
+    ) -> VaultOverviewView:
+        with db.begin():
+            session = load_session(db, token)
+            overview = remove_vault_asset(db, session, asset_id)
+        response.headers["Cache-Control"] = "no-store"
+        return overview
+
+    @app.post(
+        "/api/v1/vault/verify-chain",
+        responses=failures,
+        dependencies=[Depends(require_demo_header)],
+    )
+    def post_vault_verify_chain(
+        response: Response,
+        db: DatabaseSession,
+        token: Annotated[str | None, Cookie(alias=COOKIE)] = None,
+    ) -> ChainVerificationView:
+        with db.begin():
+            session = load_session(db, token)
+            verification = verify_vault_chain(db, session)
+        response.headers["Cache-Control"] = "no-store"
+        return verification
+
+    @app.post(
+        "/api/v1/vault/simulate-contract",
+        responses=failures,
+        dependencies=[Depends(require_demo_header)],
+    )
+    def post_vault_simulate_contract(
+        command: SimulateContractCommand,
+        response: Response,
+        db: DatabaseSession,
+        token: Annotated[str | None, Cookie(alias=COOKIE)] = None,
+    ) -> ContractSimulationView:
+        with db.begin():
+            session = load_session(db, token)
+            simulation = simulate_vault_contract(db, session, command)
+        response.headers["Cache-Control"] = "no-store"
+        return simulation
 
     return app
 

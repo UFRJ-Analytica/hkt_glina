@@ -47,11 +47,11 @@ export default function Home() {
             Pedro não sabia que era beneficiário. Acompanhe como ele recebe um convite privado de uso único, descobre apenas a sua parcela após a conferência documental e chega a um recibo simulado.
           </p>
           <div className={styles.heroActions}>
-            <a className={`button primary ${styles.heroPrimary}`} href="#roteiro">
-              Acompanhar um caso <span aria-hidden="true">↓</span>
-            </a>
-            <a className={`button secondary ${styles.heroSecondary}`} href="#perspectivas">
-              Explorar por perfil <span aria-hidden="true">↗</span>
+            <Link className={`button primary ${styles.heroPrimary}`} href="/cofre">
+              Abrir Cofre Multi-Ativo &amp; Testnet <span aria-hidden="true">→</span>
+            </Link>
+            <a className={`button secondary ${styles.heroSecondary}`} href="#roteiro">
+              Roteiro guiado <span aria-hidden="true">↓</span>
             </a>
           </div>
           <div className={styles.trustRow}>
