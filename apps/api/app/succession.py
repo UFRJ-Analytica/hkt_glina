@@ -7,7 +7,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db import ActivationReceipt, DemoAuditEvent, DemoSession, DemoSuccessionCase
+from app.db import (
+    ActivationReceipt,
+    DemoAuditEvent,
+    DemoSession,
+    DemoSettlementOrder,
+    DemoSuccessionCase,
+)
 from app.evidence import attach_synthetic_evidences, case_policy_tag
 from app.extraction import REQUIRED_DOCUMENT_TYPES, allocate_units
 from app.guardians import attach_default_guardians
@@ -30,6 +36,11 @@ class RedeemInvitation(BaseModel):
     model_config = ConfigDict(extra="forbid")
     # Invalid tokens receive the same response as expired and consumed tokens.
     token: str
+
+
+class HolderRevokeCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: Annotated[str, Field(min_length=5, max_length=400)]
 
 
 class CaseView(BaseModel):
@@ -274,3 +285,59 @@ def read_beneficiary(db: Session, token: str | None) -> BeneficiaryView:
                 ),
             )
     raise PlanError(401, "BENEFICIARY_SESSION_REQUIRED", "Abra um convite válido.")
+
+
+def revoke_case_by_holder(
+    db: Session,
+    token: str | None,
+    command: HolderRevokeCommand,
+) -> CaseView:
+    """Allow the authenticated plan holder to revoke their succession instruction before settlement."""
+    session = load_session(db, token, lock=True)
+    case = db.scalar(
+        select(DemoSuccessionCase)
+        .where(DemoSuccessionCase.plan_id == session.plan_id)
+        .with_for_update()
+    )
+    if case is None:
+        raise PlanError(404, "CASE_NOT_FOUND", "Nenhum evento sucessório foi comunicado para este plano.")
+    if case.revoked_at is not None:
+        raise PlanError(409, "PLAN_ALREADY_REVOKED", "A instrução deste caso já foi revogada.")
+
+    settled = db.scalar(
+        select(DemoSettlementOrder.id).where(DemoSettlementOrder.case_id == case.id).limit(1)
+    )
+    if settled is not None:
+        raise PlanError(
+            409,
+            "ALREADY_SETTLED",
+            "Não é possível revogar: a liquidação simulada deste caso já foi executada.",
+        )
+
+    timestamp = now()
+    previous_status = case.case_status
+    holder_actor = f"holder:{str(session.plan_id)[:8]}"
+    case.revoked_at = timestamp
+    case.revoked_by = holder_actor
+    case.revocation_reason = command.reason.strip()
+    case.challenge_started_at = None
+    case.challenge_until = None
+    case.case_status = "SUSPENDED"
+
+    db.add(
+        DemoAuditEvent(
+            id=uuid4(),
+            organization_id=case.organization_id,
+            case_id=case.id,
+            actor_id=holder_actor,
+            actor_role="HOLDER",
+            action="PLAN_REVOKED_BY_HOLDER",
+            previous_state=previous_status,
+            new_state="SUSPENDED",
+            policy_version=case_policy_tag(case),
+            correlation_id=str(uuid4()),
+            created_at=timestamp,
+        )
+    )
+    db.flush()
+    return case_view(case)

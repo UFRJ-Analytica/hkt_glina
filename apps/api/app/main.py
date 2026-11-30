@@ -14,6 +14,16 @@ from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException
 
 from app.ai_explainer import DecisionExplanationView
+from app.custom_policies import (
+    CreateCustomPolicyCommand,
+    CustomPolicyCatalogView,
+    CustomPolicyRecordView,
+    SimulatePolicyCommand,
+    SimulatePolicyComparisonView,
+    list_custom_policies,
+    register_custom_policy,
+    simulate_policy_comparison,
+)
 from app.db import connect
 from app.decisions import (
     AnalystFinalReviewCommand,
@@ -56,6 +66,16 @@ from app.evidence import (
     review_case_evidence,
     start_analyst_session,
     submit_complementary_evidence,
+)
+from app.fx_market import (
+    CreateFxOfferCommand,
+    FxMarketOverviewView,
+    FxOrderView,
+    ProposeFxMatchCommand,
+    create_fx_offer,
+    propose_fx_match,
+    read_fx_market_overview,
+    settle_fx_order,
 )
 from app.guardians import (
     GUARDIAN_COOKIE,
@@ -104,12 +124,14 @@ from app.succession import (
     BeneficiaryView,
     CaseReport,
     CaseView,
+    HolderRevokeCommand,
     RedeemInvitation,
     ReportEvent,
     read_beneficiary,
     read_case,
     redeem_invitation,
     report_case,
+    revoke_case_by_holder,
 )
 from app.vault import (
     ChainVerificationView,
@@ -912,6 +934,117 @@ def create_app(
             simulation = simulate_vault_contract(db, session, command)
         response.headers["Cache-Control"] = "no-store"
         return simulation
+
+    @app.post(
+        "/api/v1/demo/succession-event/revoke",
+        responses=case_failures,
+        dependencies=[Depends(require_demo_header)],
+    )
+    def post_holder_revoke_event(
+        command: HolderRevokeCommand,
+        response: Response,
+        db: DatabaseSession,
+        token: Annotated[str | None, Cookie(alias=COOKIE)] = None,
+    ) -> CaseView:
+        with db.begin():
+            result = revoke_case_by_holder(db, token, command)
+        response.headers["Cache-Control"] = "no-store"
+        return result
+
+    @app.get("/api/v1/demo/policies/custom", responses=failures)
+    def get_custom_policies(
+        response: Response,
+        db: DatabaseSession,
+    ) -> CustomPolicyCatalogView:
+        response.headers["Cache-Control"] = "no-store"
+        return list_custom_policies(db)
+
+    @app.post(
+        "/api/v1/demo/policies/custom",
+        status_code=201,
+        responses=failures,
+        dependencies=[Depends(require_demo_header)],
+    )
+    def post_custom_policy(
+        command: CreateCustomPolicyCommand,
+        response: Response,
+        db: DatabaseSession,
+    ) -> CustomPolicyRecordView:
+        with db.begin():
+            created = register_custom_policy(db, command)
+        response.headers["Cache-Control"] = "no-store"
+        return created
+
+    @app.post(
+        "/api/v1/demo/policies/custom/simulate",
+        responses=failures,
+        dependencies=[Depends(require_demo_header)],
+    )
+    def post_simulate_custom_policy(
+        command: SimulatePolicyCommand,
+        response: Response,
+        db: DatabaseSession,
+    ) -> SimulatePolicyComparisonView:
+        response.headers["Cache-Control"] = "no-store"
+        return simulate_policy_comparison(db, command)
+
+    @app.get("/api/v1/demo/market09/overview", responses=failures)
+    def get_market09_overview(
+        response: Response,
+        db: DatabaseSession,
+    ) -> FxMarketOverviewView:
+        with db.begin():
+            overview = read_fx_market_overview(db)
+        response.headers["Cache-Control"] = "no-store"
+        return overview
+
+    @app.post(
+        "/api/v1/demo/market09/offers",
+        status_code=201,
+        responses=failures,
+        dependencies=[Depends(require_demo_header)],
+    )
+    def post_market09_offer(
+        command: CreateFxOfferCommand,
+        response: Response,
+        db: DatabaseSession,
+    ) -> FxOrderView:
+        with db.begin():
+            order = create_fx_offer(db, command)
+        response.headers["Cache-Control"] = "no-store"
+        return order
+
+    @app.post(
+        "/api/v1/demo/market09/offers/{order_id}/propose",
+        responses=case_failures,
+        dependencies=[Depends(require_demo_header)],
+    )
+    def post_market09_propose(
+        order_id: UUID,
+        command: ProposeFxMatchCommand,
+        response: Response,
+        db: DatabaseSession,
+    ) -> FxOrderView:
+        with db.begin():
+            order = propose_fx_match(db, order_id, command)
+        response.headers["Cache-Control"] = "no-store"
+        return order
+
+    @app.post(
+        "/api/v1/demo/market09/offers/{order_id}/settle",
+        responses=case_failures,
+        dependencies=[Depends(require_demo_header)],
+    )
+    def post_market09_settle(
+        order_id: UUID,
+        response: Response,
+        db: DatabaseSession,
+        key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    ) -> FxOrderView:
+        with db.begin():
+            order = settle_fx_order(db, order_id, idempotency_key=key)
+        response.headers["Cache-Control"] = "no-store"
+        return order
 
     return app
 

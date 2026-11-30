@@ -230,10 +230,17 @@ class PolicyEvaluationResult:
 
 
 def evaluate_policy_decision(
-    facts: PolicyEvaluationFacts, evaluated_at: datetime
+    facts: PolicyEvaluationFacts,
+    evaluated_at: datetime,
+    *,
+    policy_override: PolicyDefinition | None = None,
 ) -> PolicyEvaluationResult:
-    policy = resolve_jurisdiction_policy(
-        facts.structure_jurisdiction, facts.beneficiary_jurisdiction
+    policy = (
+        policy_override
+        if policy_override is not None
+        else resolve_jurisdiction_policy(
+            facts.structure_jurisdiction, facts.beneficiary_jurisdiction
+        )
     )
     reasons: list[DecisionReason] = []
     next_steps: list[str] = []

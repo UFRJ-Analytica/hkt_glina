@@ -18,6 +18,7 @@ import type {
   PolicyCatalog,
 } from './decision-api';
 import { ErrorNotice } from './notice';
+import { replaceCaseGuardian } from './hard-level-api';
 import styles from './console-workspace.module.css';
 
 const outcomeLabels: Record<CaseGovernance['decision']['outcome'], string> = {
@@ -43,6 +44,8 @@ export default function DecisionGovernancePanel({
   );
   const [reasonCode, setReasonCode] = useState<ContestationReasonCode>('BENEFICIARY_DISPUTE');
   const [disputeDesc, setDisputeDesc] = useState('');
+  const [replacePersonId, setReplacePersonId] = useState('person:a3');
+  const [replaceReason, setReplaceReason] = useState('Guardião indisponível no prazo; substituição controlada para Renato Azevedo (A4).');
   const [resolutionNote, setResolutionNote] = useState('');
   const [revokeReason, setRevokeReason] = useState('');
   const [explanation, setExplanation] = useState<DecisionExplanation | null>(null);
@@ -461,6 +464,52 @@ export default function DecisionGovernancePanel({
                 </div>
               </>
             )}
+          </div>
+
+          <div className="subpanel">
+            <p className="eyebrow">Substituição de guardião (Nível Difícil)</p>
+            <p className="muted small">
+              Substitui um guardião elegível pelo substituto A4 (Renato Azevedo), incrementa a revisão do snapshot e invalida confirmações antigas.
+            </p>
+            <label className="select-label" htmlFor="replace-guardian-select">Guardião a substituir</label>
+            <select
+              id="replace-guardian-select"
+              value={replacePersonId}
+              onChange={event => setReplacePersonId(event.target.value)}
+            >
+              <option value="person:a1">Beatriz Nogueira · Guardiã A1</option>
+              <option value="person:a2">Eduardo Ramos · Guardião A2</option>
+              <option value="person:a3">Patrícia Lopes · Guardiã A3</option>
+            </select>
+            <label className="select-label" htmlFor="replace-guardian-reason">Justificativa da substituição</label>
+            <input
+              id="replace-guardian-reason"
+              className="text-input"
+              type="text"
+              value={replaceReason}
+              onChange={event => setReplaceReason(event.target.value)}
+            />
+            <div className="actions">
+              <button
+                type="button"
+                className="button secondary"
+                disabled={busy || replaceReason.trim().length < 5}
+                onClick={() => runAction(
+                  async () => {
+                    await replaceCaseGuardian(governance.case_id, {
+                      replace_person_id: replacePersonId,
+                      replacement_person_id: 'person:a4',
+                      replacement_display_name: 'Renato Azevedo · Guardião substituto A4',
+                      reason: replaceReason.trim(),
+                    });
+                    return evaluateCaseDecision(governance.case_id);
+                  },
+                  'Guardião substituído com sucesso (A4 ativo) e snapshot atualizado; política reavaliada.',
+                )}
+              >
+                Substituir por guardião A4 (Renato Azevedo)
+              </button>
+            </div>
           </div>
         </section>
       </div>

@@ -390,6 +390,71 @@ class DemoChainBlock(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class DemoCustomPolicy(Base):
+    __tablename__ = "demo_custom_policies"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    organization_id: Mapped[str] = mapped_column(String(64))
+    jurisdiction_code: Mapped[str] = mapped_column(String(16))
+    policy_id: Mapped[str] = mapped_column(String(64))
+    version: Mapped[str] = mapped_column(String(32))
+    definition_json: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    digest: Mapped[str] = mapped_column(String(64))
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class DemoFxWallet(Base):
+    __tablename__ = "demo_fx_wallets"
+
+    wallet_address: Mapped[str] = mapped_column(String(42), primary_key=True)
+    owner_label: Mapped[str] = mapped_column(String(140))
+    owner_role: Mapped[str] = mapped_column(String(32))
+    kyc_status: Mapped[str] = mapped_column(String(24))
+    usd_t_balance_cents: Mapped[int] = mapped_column(BigInteger)
+    brl_t_balance_cents: Mapped[int] = mapped_column(BigInteger)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class DemoFxOrder(Base):
+    __tablename__ = "demo_fx_orders"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    source_settlement_order_id: Mapped[UUID | None] = mapped_column(Uuid)
+    maker_wallet: Mapped[str] = mapped_column(
+        ForeignKey("demo_fx_wallets.wallet_address", ondelete="RESTRICT")
+    )
+    taker_wallet: Mapped[str | None] = mapped_column(
+        ForeignKey("demo_fx_wallets.wallet_address", ondelete="RESTRICT")
+    )
+    sell_currency: Mapped[str] = mapped_column(String(16))
+    buy_currency: Mapped[str] = mapped_column(String(16))
+    sell_amount_cents: Mapped[int] = mapped_column(BigInteger)
+    rate_bps: Mapped[int] = mapped_column(Integer)
+    buy_amount_cents: Mapped[int] = mapped_column(BigInteger)
+    status: Mapped[str] = mapped_column(String(32))
+    atomic_tx_hash: Mapped[str | None] = mapped_column(String(66))
+    idempotency_key: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class DemoFxTransfer(Base):
+    __tablename__ = "demo_fx_transfers"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    order_id: Mapped[UUID] = mapped_column(
+        ForeignKey("demo_fx_orders.id", ondelete="CASCADE")
+    )
+    wallet_address: Mapped[str] = mapped_column(
+        ForeignKey("demo_fx_wallets.wallet_address", ondelete="RESTRICT")
+    )
+    currency: Mapped[str] = mapped_column(String(16))
+    delta_cents: Mapped[int] = mapped_column(BigInteger)
+    balance_after_cents: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 def connect(database_url: str) -> Engine:
     url = make_url(database_url)
     if url.drivername == "postgresql":

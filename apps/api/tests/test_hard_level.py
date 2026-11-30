@@ -1,0 +1,329 @@
+"""Hard-level tests: Declarative Jurisdiction C, Challenge 09 FX Market, holder revocation & concurrency."""
+
+import os
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from test_demo import BASE, DEMO, headers, start
+from test_evidence import ANALYST, _confirmed_fields_for
+from test_guardians import GUARDIAN
+from test_succession import BENEFICIARY, EVENT, REDEEM
+
+from app.custom_policies import _seal_policy
+from app.fx_market import BLOCKED_WALLET, GLINA_MAKER_WALLET, PEDRO_WALLET
+from app.main import create_app
+from app.policies import (
+    MinorPolicyRule,
+    PolicyDefinition,
+    PolicyEvaluationFacts,
+    SettlementPolicyRule,
+    evaluate_policy_decision,
+)
+
+CUSTOM_POLICIES = f"{BASE}/demo/policies/custom"
+MARKET09 = f"{BASE}/demo/market09"
+SETTLEMENT = f"{BENEFICIARY}/settlement"
+
+
+def test_declarative_country_c_policy_evaluates_without_code_changes() -> None:
+    now = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
+    policy_c = _seal_policy(
+        PolicyDefinition(
+            policy_id="C-SUCCESSION",
+            version="1.0.0",
+            display_name="Jurisdição fictícia C (3/3)",
+            summary="Regra declarativa exigindo unanimidade 3/3 e revisão analista.",
+            required_evidence=["EVENT_NOTICE", "RELATIONSHIP", "CUSTODIAN_STATEMENT", "ANALYST_REVIEW"],
+            guardian_eligible_count=3,
+            guardian_threshold=3,
+            analyst_review_required=True,
+            challenge_period_seconds=90,
+            minor=MinorPolicyRule(
+                representative_required=True,
+                additional_review_required=True,
+                direct_receipt_allowed=False,
+            ),
+            settlement=SettlementPolicyRule(
+                portability_allowed=True,
+                redemption_allowed=True,
+                lockup_days=120,
+                early_redemption_penalty_bps=300,
+            ),
+        )
+    )
+
+    # With 2/3 guardians, C must remain PENDING (requires 3/3)
+    facts_2_of_3 = PolicyEvaluationFacts(
+        structure_jurisdiction="C",
+        beneficiary_jurisdiction="C",
+        evidences_accepted=3,
+        evidences_required=3,
+        distinct_guardians_confirmed=2,
+        analyst_review_approved=True,
+        has_minor=False,
+        minor_representative_approved=False,
+        open_contestations=0,
+        upheld_contestations=0,
+        plan_revoked=False,
+        challenge_started_at=now - timedelta(seconds=120),
+        challenge_until=now - timedelta(seconds=30),
+    )
+    res_pending = evaluate_policy_decision(facts_2_of_3, now, policy_override=policy_c)
+    assert res_pending.outcome == "PENDING"
+    assert res_pending.execution_allowed is False
+    assert any(r.code == "INSUFFICIENT_DISTINCT_GUARDIANS" for r in res_pending.reasons)
+
+    # With 3/3 guardians + analyst approval + elapsed challenge window, C authorizes!
+    facts_3_of_3 = PolicyEvaluationFacts(
+        structure_jurisdiction="C",
+        beneficiary_jurisdiction="C",
+        evidences_accepted=3,
+        evidences_required=3,
+        distinct_guardians_confirmed=3,
+        analyst_review_approved=True,
+        has_minor=False,
+        minor_representative_approved=False,
+        open_contestations=0,
+        upheld_contestations=0,
+        plan_revoked=False,
+        challenge_started_at=now - timedelta(seconds=120),
+        challenge_until=now - timedelta(seconds=30),
+    )
+    res_ok = evaluate_policy_decision(facts_3_of_3, now, policy_override=policy_c)
+    assert res_ok.outcome == "AUTHORIZED"
+    assert res_ok.execution_allowed is True
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("TEST_DATABASE_URL requires migrated and seeded test PostgreSQL")
+    with TestClient(create_app(database_url=url, demo_mode=True)) as browser:
+        yield browser
+
+
+def test_custom_policy_c_crud_immutability_and_comparison(client: TestClient) -> None:
+    unique_code = f"C{uuid4().hex[:4].upper()}"
+    policy_id = f"{unique_code}-SUCCESSION"
+    payload = {
+        "jurisdiction_code": unique_code,
+        "policy_id": policy_id,
+        "version": "1.0.0",
+        "display_name": f"Jurisdição fictícia {unique_code} — 3/3",
+        "summary": "Política declarativa de teste exigindo unanimidade de 3 guardiões.",
+        "guardian_eligible_count": 3,
+        "guardian_threshold": 3,
+        "analyst_review_required": True,
+        "challenge_period_seconds": 90,
+        "lockup_days": 120,
+        "early_redemption_penalty_bps": 300,
+    }
+    created = client.post(CUSTOM_POLICIES, headers=DEMO, json=payload)
+    assert created.status_code == 201
+    assert created.json()["policy"]["policy_id"] == policy_id
+
+    # Immutable version must reject duplicate
+    dup = client.post(CUSTOM_POLICIES, headers=DEMO, json=payload)
+    assert dup.status_code == 409
+    assert dup.json()["code"] == "POLICY_VERSION_IMMUTABLE"
+
+    # Compare A vs B vs C with identical facts (2 guardians, no analyst review)
+    sim = client.post(
+        f"{CUSTOM_POLICIES}/simulate",
+        headers=DEMO,
+        json={
+            "policy_id": policy_id,
+            "version": "1.0.0",
+            "evidences_accepted": 3,
+            "distinct_guardians_confirmed": 2,
+            "analyst_review_approved": False,
+            "challenge_window_elapsed": True,
+        },
+    )
+    assert sim.status_code == 200
+    rows = {r["policy_id"]: r for r in sim.json()["comparisons"]}
+    assert rows["A-SUCCESSION"]["outcome"] == "AUTHORIZED"
+    assert rows["B-SUCCESSION"]["outcome"] == "PENDING"
+    assert rows[policy_id]["outcome"] == "PENDING"
+
+
+def test_market09_blocks_unapproved_wallets_and_settles_atomically_once(
+    client: TestClient,
+) -> None:
+    overview = client.get(f"{MARKET09}/overview")
+    assert overview.status_code == 200
+    wallets_before = {w["wallet_address"]: w for w in overview.json()["wallets"]}
+    assert wallets_before[BLOCKED_WALLET]["kyc_status"] == "BLOCKED"
+
+    # Unapproved wallet blocked at offer creation
+    bad_offer = client.post(
+        f"{MARKET09}/offers",
+        headers=DEMO,
+        json={"maker_wallet": BLOCKED_WALLET, "sell_amount_usd_t": 100, "rate_brl_per_usd": 5.45},
+    )
+    assert bad_offer.status_code == 403
+    assert bad_offer.json()["code"] == "WALLET_NOT_APPROVED"
+
+    # Pedro creates valid USD-T -> BRL-T offer
+    offer = client.post(
+        f"{MARKET09}/offers",
+        headers=DEMO,
+        json={"maker_wallet": PEDRO_WALLET, "sell_amount_usd_t": 500, "rate_brl_per_usd": 5.45},
+    )
+    assert offer.status_code == 201
+    order_id = offer.json()["id"]
+
+    # Unapproved wallet blocked at counterparty proposal
+    bad_prop = client.post(
+        f"{MARKET09}/offers/{order_id}/propose",
+        headers=DEMO,
+        json={"taker_wallet": BLOCKED_WALLET, "proposed_rate_brl_per_usd": 5.50},
+    )
+    assert bad_prop.status_code == 403
+    assert bad_prop.json()["code"] == "WALLET_NOT_APPROVED"
+
+    # Approved Glina Liquidity Maker proposes match
+    prop = client.post(
+        f"{MARKET09}/offers/{order_id}/propose",
+        headers=DEMO,
+        json={"taker_wallet": GLINA_MAKER_WALLET, "proposed_rate_brl_per_usd": 5.50},
+    )
+    assert prop.status_code == 200
+    assert prop.json()["status"] == "PROPOSED"
+
+    # Atomic DvP settlement executes once
+    settled = client.post(f"{MARKET09}/offers/{order_id}/settle", headers=DEMO)
+    assert settled.status_code == 200
+    body = settled.json()
+    assert body["status"] == "SETTLED"
+    assert body["atomic_tx_hash"].startswith("0x")
+    assert len(body["transfers"]) == 4
+
+    # Double settlement blocked
+    second = client.post(f"{MARKET09}/offers/{order_id}/settle", headers=DEMO)
+    assert second.status_code == 409
+    assert second.json()["code"] == "FX_ORDER_ALREADY_SETTLED"
+
+
+def test_concurrent_holder_revocation_contestation_and_settlement_never_double_executes(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Challenge 06 Guide & Hard Level: simultaneous revocation, contestation, and settlement."""
+    from app import decisions, settlement, succession
+
+    t0 = datetime(2026, 11, 30, 14, 0, tzinfo=UTC)
+    monkeypatch.setattr(decisions, "now", lambda: t0)
+    monkeypatch.setattr(settlement, "now", lambda: t0)
+    monkeypatch.setattr(succession, "now", lambda: t0)
+
+    plan = start(client)
+    reported = client.post(
+        EVENT,
+        headers=headers(),
+        json={"expected_plan_id": plan["plan_id"], "expected_revision": plan["revision"]},
+    )
+    assert reported.status_code == 201
+    case_id = reported.json()["case_id"]
+    inv_token = reported.json()["invitation_token"]
+
+    # Redeem beneficiary invitation
+    assert client.post(REDEEM, headers=DEMO, json={"token": inv_token}).status_code == 200
+
+    # Accept all 3 evidences as analyst_clara
+    assert client.post(f"{ANALYST}/session", headers=DEMO, json={"profile": "analyst_clara"}).status_code == 201
+    detail = client.get(f"{ANALYST}/cases/{case_id}").json()
+    for ev in detail["evidences"]:
+        ext = client.post(f"{ANALYST}/cases/{case_id}/evidences/{ev['id']}/extract", headers=DEMO, json={})
+        assert ext.status_code == 200
+        fields = _confirmed_fields_for(ext.json())
+        rev = client.post(
+            f"{ANALYST}/cases/{case_id}/evidences/{ev['id']}/review",
+            headers=DEMO,
+            json={"decision": "ACCEPTED", "confirmed_fields": fields, "note": "Conferido"},
+        )
+        assert rev.status_code == 200
+
+    # Confirm 2/3 distinct guardians
+    for profile in ("guardian_a1", "guardian_a2"):
+        assert client.post(f"{GUARDIAN}/session", headers=DEMO, json={"profile": profile}).status_code == 201
+        g_case = client.get(f"{GUARDIAN}/cases/{case_id}").json()
+        conf = client.post(
+            f"{GUARDIAN}/cases/{case_id}/confirm",
+            headers=headers(),
+            json={
+                "expected_plan_version": g_case["plan_version"],
+                "expected_snapshot_digest": g_case["snapshot_digest"],
+                "note": "Confirmado",
+            },
+        )
+        assert conf.status_code == 200
+
+    # Open challenge window then advance clock past 60s so case becomes AUTHORIZED
+    assert client.post(f"{ANALYST}/cases/{case_id}/evaluate", headers=DEMO).status_code == 200
+    t1 = t0 + timedelta(seconds=65)
+    monkeypatch.setattr(decisions, "now", lambda: t1)
+    monkeypatch.setattr(settlement, "now", lambda: t1)
+    monkeypatch.setattr(succession, "now", lambda: t1)
+
+    eval_auth = client.post(f"{ANALYST}/cases/{case_id}/evaluate", headers=DEMO)
+    assert eval_auth.status_code == 200
+    assert eval_auth.json()["decision"]["execution_allowed"] is True
+
+    # Capture reviewed settlement quote before the race
+    ov = client.get(SETTLEMENT).json()
+    red_quote = next(q for q in ov["quotes"] if q["kind"] == "REDEMPTION")
+
+    # Race: holder revocation + analyst contestation + beneficiary settlement concurrently!
+    url = os.environ["TEST_DATABASE_URL"]
+    cookies = dict(client.cookies)
+
+    def run_holder_revoke() -> int:
+        with TestClient(create_app(database_url=url, demo_mode=True), cookies=cookies) as c:
+            resp = c.post(
+                f"{EVENT}/revoke",
+                headers=DEMO,
+                json={"reason": "Titular revogou instrução antes da liquidação."},
+            )
+            return resp.status_code
+
+    def run_contestation() -> int:
+        with TestClient(create_app(database_url=url, demo_mode=True), cookies=cookies) as c:
+            resp = c.post(
+                f"{ANALYST}/cases/{case_id}/contestations",
+                headers=DEMO,
+                json={"reason": "Contestação concorrente aberta durante validação."},
+            )
+            return resp.status_code
+
+    def run_settlement() -> int:
+        with TestClient(create_app(database_url=url, demo_mode=True), cookies=cookies) as c:
+            resp = c.post(
+                SETTLEMENT,
+                headers=headers(),
+                json={
+                    "kind": "REDEMPTION",
+                    "destination_label": "Conta Pedro BR",
+                    "expected_decision_id": ov["decision_id"],
+                    "expected_quote_digest": red_quote["quote_digest"],
+                },
+            )
+            return resp.status_code
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        f_rev = pool.submit(run_holder_revoke)
+        f_con = pool.submit(run_contestation)
+        f_set = pool.submit(run_settlement)
+        rev_status, con_status, set_status = f_rev.result(), f_con.result(), f_set.result()
+
+    # Invariant: either settlement won BEFORE revocation/contestation (201 and revocation blocked 409)
+    # OR revocation/contestation won BEFORE settlement (settlement blocked 409). Never both!
+    if set_status == 201:
+        assert rev_status == 409
+    else:
+        assert set_status == 409
+        assert 200 in (rev_status, con_status) or 201 in (rev_status, con_status)
