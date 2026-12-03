@@ -753,7 +753,195 @@
   }
 }
 
+/* 3-Visions Role Picker Portal */
+.portalHeader {
+  padding-block: clamp(2rem, 5vw, 3.25rem) clamp(1.25rem, 3vw, 2rem);
+  max-width: 52rem;
+}
+
+.portalHeader h1 {
+  margin-top: 1rem;
+  font-size: clamp(2.35rem, 5vw, 4.1rem);
+  line-height: 1.04;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.portalLead {
+  margin-top: 0.9rem;
+  font-size: 1.04rem;
+  color: var(--muted);
+  max-width: 46rem;
+}
+
+.portalGrid {
+  display: grid;
+  gap: 1.15rem;
+  padding-bottom: clamp(2rem, 4vw, 3.25rem);
+}
+
+.portalCard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: clamp(1.35rem, 3vw, 1.8rem);
+  border-radius: 28px;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.portalCard:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-hover);
+}
+
+.portalTitular {
+  background: linear-gradient(160deg, #ffffff 0%, #f1edff 100%);
+  border-color: #d6cefb;
+}
+
+.portalFamilia {
+  background: linear-gradient(160deg, #ffffff 0%, #eaf9f2 100%);
+  border-color: var(--mint-line);
+}
+
+.portalEmpresa {
+  background:
+    radial-gradient(24rem 15rem at 92% 4%, rgba(171, 159, 242, 0.28), transparent 65%),
+    linear-gradient(155deg, #1b142d 0%, #271e46 100%);
+  border-color: rgba(171, 159, 242, 0.3);
+  color: #ffffff;
+}
+
+.portalCard h2 {
+  font-size: 1.45rem;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+
+.portalEmpresa h2 {
+  color: #ffffff;
+}
+
+.portalWho {
+  font-size: 0.88rem;
+  color: var(--muted);
+  line-height: 1.48;
+}
+
+.portalEmpresa .portalWho {
+  color: rgba(236, 232, 255, 0.8);
+}
+
+.portalPoints {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.48rem;
+  flex: 1;
+}
+
+.portalPoints li {
+  font-size: 0.87rem;
+  line-height: 1.45;
+  padding-left: 1.15rem;
+  position: relative;
+}
+
+.portalPoints li::before {
+  content: '✓';
+  position: absolute;
+  left: 0;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.portalEmpresa .portalPoints li {
+  color: rgba(244, 241, 255, 0.92);
+}
+
+.portalEmpresa .portalPoints li::before {
+  color: #ab9ff2;
+}
+
+.portalActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 0.4rem;
+}
+
+.portalBtnDark {
+  background: linear-gradient(135deg, #ab9ff2 0%, #cbc2ff 100%);
+  color: #1b142d;
+  border: none;
+  box-shadow: 0 12px 24px -10px rgba(171, 159, 242, 0.65);
+}
+
+.portalBtnDark:hover {
+  background: linear-gradient(135deg, #bdb3f8 0%, #dcd6ff 100%);
+  color: #1b142d;
+}
+
+.portalSubLink {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--accent-dark);
+  text-decoration: none;
+  padding: 0.4rem 0.65rem;
+  border-radius: var(--radius-pill);
+}
+
+.portalSubLink:hover {
+  background: rgba(91, 70, 246, 0.08);
+}
+
+.portalEmpresa .portalSubLink {
+  color: #d7d0ff;
+}
+
+.portalEmpresa .portalSubLink:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.flowStrip {
+  margin-top: 1.35rem;
+  display: grid;
+  gap: 0.9rem;
+}
+
+.flowCard {
+  padding: 1.15rem 1.25rem;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  display: grid;
+  gap: 0.4rem;
+  align-content: start;
+}
+
+.flowCard h3 {
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+.flowCard p {
+  font-size: 0.87rem;
+  color: var(--muted);
+}
+
 @media (min-width: 54rem) {
+  .portalGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .flowStrip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .hero {
     grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
   }

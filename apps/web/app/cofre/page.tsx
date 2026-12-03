@@ -2,11 +2,11 @@ import type { Metadata } from 'next';
 import VaultWorkspace from '../../src/vault-workspace';
 
 export const metadata: Metadata = {
-  title: 'Cofre Multi-Ativo & Blockchain',
+  title: 'Meu Patrimônio & Regras Brasileiras · Visão Titular',
   description:
-    'Cadastro multi-ativo, motor da legítima brasileira (ctresb/leis) e validador interativo de contrato na Continuum Testnet.',
+    'Organize 7 classes de ativos e herdeiros com validação automática da Legítima 50% (Código Civil) e estimativa didática de ITCMD.',
 };
 
 export default function VaultPage() {
-  return <VaultWorkspace />;
+  return <VaultWorkspace mode="titular" />;
 }

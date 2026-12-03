@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { allocationInput, formatPercent, validateAllocation } from './allocation';
-import { activatePlan, ApiError, getPlan, getPlanAfterActivation, resetDemoSession } from './api';
+import { activatePlan, ApiError, getPlan, getPlanAfterActivation, resetDemoSession, startDemo } from './api';
 import type { ActivationReceipt, Plan, PlanVersion } from './api';
 import { ErrorNotice } from './notice';
 import { Comparison, History } from './plan-history';
@@ -44,7 +44,17 @@ export default function PlanWorkspace() {
     async function load() {
       try {
         if (!receipt) {
-          const current = await getPlan(controller.signal);
+          let current: Plan;
+          try {
+            current = await getPlan(controller.signal);
+          } catch (err) {
+            if (!(err instanceof ApiError) || err.status !== 401) throw err;
+            current = await startDemo();
+            if (!controller.signal.aborted) {
+              setEventState(null);
+              setEventError(null);
+            }
+          }
           if (!controller.signal.aborted) setPlan(current);
           return;
         }
@@ -210,9 +220,12 @@ export default function PlanWorkspace() {
 
   return (
     <main className="site-width workspace" id="conteudo" tabIndex={-1}>
-      <div className="workspace-top">
-        <Link className="back" href="/">← Voltar à entrada</Link>
+      <div className="context-strip">
+        <span>
+          <strong>Visão Titular · Plano &amp; Evento:</strong> aqui você versiona a divisão da posição internacional ativa (1.000 cotas), comunica o evento sucessório para gerar o convite sigiloso ou revoga sua instrução.
+        </span>
         <div className="analyst-session-bar">
+          <Link className="button secondary compact-btn" href="/cofre">← Ver Mapa Patrimonial (7 classes)</Link>
           <button
             type="button"
             className="button secondary compact-btn"
@@ -222,10 +235,12 @@ export default function PlanWorkspace() {
           >
             Reiniciar minha demo
           </button>
-          <span className="profile"><span aria-hidden="true">{plan.holder_name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('')}</span> {plan.holder_name} · Titular</span>
         </div>
       </div>
-      <p className="eyebrow">Área do titular</p>
+      <div className="workspace-top">
+        <p className="eyebrow">Área do titular · Posição internacional ativa</p>
+        <span className="profile"><span aria-hidden="true">{plan.holder_name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('')}</span> {plan.holder_name} · Titular</span>
+      </div>
       <h1>Meu plano sucessório</h1>
       <p className="lead">Consulte a divisão das cotas fictícias e atualize as instruções quando precisar.</p>
       <div className="position">

@@ -309,12 +309,13 @@ export default function VerificationLab() {
 
   return (
     <main className="site-width workspace" id="conteudo" tabIndex={-1}>
-      <div className="workspace-top">
-        <Link className="back" href="/">← Voltar à entrada</Link>
+      <div className="context-strip">
+        <span>
+          <strong>Visão Empresa &amp; Tecnologia · Provas ao Vivo:</strong> dispara 5 verificações reais contra o backend FastAPI, PostgreSQL 16, allowlist KYC e contrato Solidity na Testnet (zero mocks).
+        </span>
         <div className="analyst-session-bar">
-          <Link className="button secondary compact-btn" href="/cofre">Cofre &amp; Testnet</Link>
+          <Link className="button secondary compact-btn" href="/blockchain">Blockchain &amp; .sol</Link>
           <Link className="button secondary compact-btn" href="/mercado">País C &amp; Mercado 09</Link>
-          <Link className="button secondary compact-btn" href="/operacao">Operação</Link>
         </div>
       </div>
 

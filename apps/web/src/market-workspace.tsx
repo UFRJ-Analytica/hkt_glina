@@ -229,11 +229,13 @@ export default function MarketWorkspace() {
 
   return (
     <main className="site-width workspace" id="conteudo" tabIndex={-1}>
-      <div className="workspace-top">
-        <Link className="back" href="/">← Voltar à entrada</Link>
+      <div className="context-strip">
+        <span>
+          <strong>Visão Empresa &amp; Tecnologia · Regras &amp; Mercado 09:</strong> publique novas jurisdições (País C) sem deploy e opere o mercado de câmbio tokenizado (DvP + allowlist KYC + conta aberta).
+        </span>
         <div className="analyst-session-bar">
-          <Link className="button secondary compact-btn" href="/cofre">Cofre &amp; Testnet</Link>
-          <Link className="button secondary compact-btn" href="/analista">Console Institucional</Link>
+          <Link className="button secondary compact-btn" href="/blockchain">Blockchain &amp; .sol</Link>
+          <Link className="button secondary compact-btn" href="/analista">Fila de Casos</Link>
         </div>
       </div>
 

@@ -37,10 +37,11 @@ const REGIME_LABELS: Record<SuccessionRegimeCode, string> = {
   PROGRAMMABLE_ONCHAIN: 'Programável · Smart Contract',
 };
 
-export default function VaultWorkspace() {
+export default function VaultWorkspace({ mode = 'titular' }: { mode?: 'titular' | 'empresa' }) {
+  const isEnterprise = mode === 'empresa';
   const [vault, setVault] = useState<VaultOverview | null>(null);
   const [corpus, setCorpus] = useState<LegalCorpus | null>(null);
-  const [tab, setTab] = useState<TabKey>('portfolio');
+  const [tab, setTab] = useState<TabKey>(isEnterprise ? 'testnet' : 'portfolio');
   const [classFilter, setClassFilter] = useState<string>('ALL');
   const [legalQuery, setLegalQuery] = useState('');
   const [error, setError] = useState<unknown>(null);
@@ -358,39 +359,78 @@ export default function VaultWorkspace() {
 
   return (
     <main className="site-width workspace" id="conteudo" tabIndex={-1}>
-      <div className="workspace-top">
-        <Link className="back" href="/">← Voltar à entrada</Link>
-        <div className="analyst-session-bar">
-          <Link className="button secondary compact-btn" href="/plano">Plano &amp; Convite</Link>
-          <button
-            type="button"
-            className="button secondary compact-btn"
-            disabled={busy}
-            onClick={handleResetVaultDemo}
-          >
-            Reiniciar minha demo
-          </button>
-          <span className="profile">
-            <span aria-hidden="true">AA</span> {vault.holder_name} · Cofre Multi-Ativo
+      <div className="context-strip">
+        {isEnterprise ? (
+          <span>
+            <strong>Visão Empresa &amp; Tecnologia · Blockchain &amp; Dados:</strong> auditoria criptográfica sem exposição de dados pessoais (LGPD), provas Merkle por ativo, simulador de travas e código Solidity.
           </span>
+        ) : (
+          <span>
+            <strong>Visão Titular · Mapa do Patrimônio:</strong> organize seus bens e valide a Legítima (50%) + ITCMD. Para editar versões da posição internacional e comunicar evento, abra <strong>Plano &amp; Evento</strong>.
+          </span>
+        )}
+        <div className="analyst-session-bar">
+          {isEnterprise ? (
+            <>
+              <Link className="button secondary compact-btn" href="/analista">Fila de Casos</Link>
+              <Link className="button secondary compact-btn" href="/evidencias">Provas ao Vivo</Link>
+            </>
+          ) : (
+            <>
+              <Link className="button primary compact-btn" href="/plano">Ir para Plano &amp; Evento →</Link>
+              <button
+                type="button"
+                className="button secondary compact-btn"
+                disabled={busy}
+                onClick={handleResetVaultDemo}
+              >
+                Reiniciar minha demo
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      <p className="eyebrow">Patrimônio Multi-Ativo · IA Jurídica (ctresb/leis) · Continuum Testnet</p>
-      <h1>Cofre sucessório verificável</h1>
+      <p className="eyebrow">
+        {isEnterprise
+          ? 'Visão Empresa · Continuum Testnet · Contrato Solidity (.sol)'
+          : `Visão Titular · ${vault.holder_name} · Patrimônio Multi-Ativo & Código Civil`}
+      </p>
+      <h1>{isEnterprise ? 'Blockchain, Provas Merkle & Smart Contract' : 'Meu patrimônio protegido'}</h1>
       <p className="lead">
-        Cadastre diferentes classes de ativos, valide a legítima obrigatória do Código Civil em tempo real e teste a execução do contrato <code>ContinuumSuccessionVault</code> com provas Merkle na Testnet.
+        {isEnterprise
+          ? 'Inspecione o contrato ContinuumSuccessionVault, valide a integridade bloco a bloco (zero PII on-chain) e simule as travas de execução sincronizadas com o caso real.'
+          : 'Cadastre diferentes classes de ativos e herdeiros (incluindo menor de idade) para acompanhar a divisão do seu legado, o piso da legítima brasileira (50%) e a estimativa de ITCMD.'}
       </p>
 
       {/* Phantom Midnight Patrimonial Hero */}
       <section className={styles.vaultHero} aria-label="Resumo patrimonial e legítima">
         <div className={styles.heroTop}>
           <div>
-            <span className={styles.heroEyebrow}>Patrimônio sintético protegido · {vault.assets.length} ativos em {new Set(vault.assets.map(a => a.asset_class)).size} classes</span>
-            <p className={styles.heroTotal}>{formatBrlFromCents(vault.legitima.total_portfolio_cents)}</p>
+            <span className={styles.heroEyebrow}>
+              {isEnterprise
+                ? `Contrato ${vault.contract.contract_name} · ${vault.assets.length} ativos ancorados (hash-only)`
+                : `Patrimônio sintético acompanhado · ${vault.assets.length} ativos em ${new Set(vault.assets.map(a => a.asset_class)).size} classes`}
+            </span>
+            <p className={styles.heroTotal}>
+              {isEnterprise
+                ? `Bloco #${vault.contract.total_blocks - 1} (${vault.contract.total_blocks} blocos)`
+                : formatBrlFromCents(vault.legitima.total_portfolio_cents)}
+            </p>
             <p className={styles.heroSub}>
-              Contrato <code>{shortHash(vault.contract.contract_address, 8, 6)}</code> · Merkle Root{' '}
-              <code>{shortHash(vault.contract.plan_merkle_root, 10, 6)}</code>
+              {isEnterprise ? (
+                <>
+                  Contrato <code>{shortHash(vault.contract.contract_address, 8, 6)}</code> · Merkle Root{' '}
+                  <code>{shortHash(vault.contract.plan_merkle_root, 10, 6)}</code>
+                </>
+              ) : (
+                <>
+                  Proteção criptográfica ativa sem expor dados pessoais ·{' '}
+                  <Link href="/blockchain" style={{ color: '#d8d0ff', textDecoration: 'underline' }}>
+                    Ver provas em blockchain (Visão Empresa) ↗
+                  </Link>
+                </>
+              )}
             </p>
           </div>
           <span className={vault.legitima.legitima_compliant ? styles.heroPillOk : styles.heroPillBad}>
@@ -423,9 +463,19 @@ export default function VaultWorkspace() {
             </small>
           </div>
           <div className={styles.metricTile}>
-            <span>Blocos na Continuum Testnet</span>
-            <strong>#{vault.contract.total_blocks - 1} ({vault.contract.total_blocks} blocos)</strong>
-            <small>Hash-chain verificável · Zero PII</small>
+            <span>{isEnterprise ? 'Corpus Legal (Merkle Root)' : 'Herdeiros cadastrados'}</span>
+            <strong>
+              {isEnterprise
+                ? shortHash(vault.contract.legal_corpus_root, 10, 6)
+                : `${vault.heirs.length} pessoa(s)`}
+            </strong>
+            <small>
+              {isEnterprise
+                ? 'Hash-chain verificável · Zero PII'
+                : vault.legitima.has_minor_heir
+                  ? 'Inclui menor (trava CC art. 1.690 ativa)'
+                  : 'Todos maiores de idade'}
+            </small>
           </div>
         </div>
 
@@ -455,44 +505,51 @@ export default function VaultWorkspace() {
       )}
       <ErrorNotice error={error} />
 
-      {/* Phantom Pill Tab Bar */}
-      <div className={styles.tabBar} role="tablist" aria-label="Visões do cofre">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'portfolio'}
-          className={tab === 'portfolio' ? `${styles.tabBtn} ${styles.tabBtnActive}` : styles.tabBtn}
-          onClick={() => setTab('portfolio')}
-        >
-          1. Portfólio ({vault.assets.length} ativos)
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'legal'}
-          className={tab === 'legal' ? `${styles.tabBtn} ${styles.tabBtnActive}` : styles.tabBtn}
-          onClick={() => setTab('legal')}
-        >
-          2. IA Jurídica &amp; Leis BR ({allCorpusArticles.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'testnet'}
-          className={tab === 'testnet' ? `${styles.tabBtn} ${styles.tabBtnActive}` : styles.tabBtn}
-          onClick={() => setTab('testnet')}
-        >
-          3. Testnet &amp; Validador ({vault.blocks.length} blocos)
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'contract'}
-          className={tab === 'contract' ? `${styles.tabBtn} ${styles.tabBtnActive}` : styles.tabBtn}
-          onClick={() => setTab('contract')}
-        >
-          4. Contrato Solidity (.sol)
-        </button>
+      {/* Phantom Pill Tab Bar — Scoped to Active Vision */}
+      <div className={styles.tabBar} role="tablist" aria-label={isEnterprise ? 'Visões técnicas blockchain' : 'Visões do patrimônio'}>
+        {!isEnterprise ? (
+          <>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'portfolio'}
+              className={tab === 'portfolio' ? `${styles.tabBtn} ${styles.tabBtnActive}` : styles.tabBtn}
+              onClick={() => setTab('portfolio')}
+            >
+              1. Meu Patrimônio &amp; Herdeiros ({vault.assets.length} ativos)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'legal'}
+              className={tab === 'legal' ? `${styles.tabBtn} ${styles.tabBtnActive}` : styles.tabBtn}
+              onClick={() => setTab('legal')}
+            >
+              2. Regras Brasileiras &amp; Parecer IA ({allCorpusArticles.length} artigos)
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'testnet'}
+              className={tab === 'testnet' ? `${styles.tabBtn} ${styles.tabBtnActive}` : styles.tabBtn}
+              onClick={() => setTab('testnet')}
+            >
+              1. Continuum Testnet &amp; Provas Merkle ({vault.blocks.length} blocos)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'contract'}
+              className={tab === 'contract' ? `${styles.tabBtn} ${styles.tabBtnActive}` : styles.tabBtn}
+              onClick={() => setTab('contract')}
+            >
+              2. Contrato Solidity (.sol)
+            </button>
+          </>
+        )}
       </div>
 
       {/* TAB 1: MULTI-ASSET PORTFOLIO & REGISTRATION */}

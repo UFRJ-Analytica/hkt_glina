@@ -3,9 +3,10 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { formatPercent } from './allocation';
+import { resetDemoSession } from './api';
 import BeneficiarySettlement from './beneficiary-settlement';
 import { ErrorNotice } from './notice';
-import { getBeneficiarySession, redeemInvitation } from './succession-api';
+import { getBeneficiarySession, redeemInvitation, reportSuccessionEvent } from './succession-api';
 import type { VerifiedBeneficiaryState } from './succession-api';
 import styles from './invitation-journey.module.css';
 
@@ -118,12 +119,42 @@ export default function InvitationPortal() {
     setRetry(value => value + 1);
   }
 
+  async function launchDemoInvitationForPedro() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const freshPlan = await resetDemoSession();
+      const reported = await reportSuccessionEvent(freshPlan, crypto.randomUUID());
+      if (!reported.invitation_token) {
+        throw new Error('Não foi possível gerar o convite sintético de demonstração.');
+      }
+      token.current = reported.invitation_token;
+      setDocChecked(true);
+      setLivenessState('idle');
+      setVcPresented(false);
+      setStage('ready');
+    } catch (problem) {
+      setError(problem);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const title = stage === 'verified' ? 'Sua parcela foi liberada para consulta'
     : stage === 'pending' ? 'Verificação pendente'
-    : stage === 'unavailable' ? 'Convite indisponível'
+    : stage === 'unavailable' ? 'Acesso do beneficiário (convite privado)'
     : stage === 'ready' ? 'Você recebeu um convite privado' : 'Convite privado';
 
   return <main className="site-width workspace invitation-workspace" id="conteudo" tabIndex={-1}>
+    <div className="context-strip">
+      <span>
+        <strong>Visão Beneficiário &amp; Família:</strong> aqui Pedro descobre um legado do qual não sabia — com sigilo total antes da conferência, linguagem humana e zero jargão de blockchain.
+      </span>
+      <Link className="button secondary compact-btn" href="/guardiao">
+        Sou Guardião (2/3) →
+      </Link>
+    </div>
     <section className="panel private-invitation" aria-labelledby="invitation-title">
       <p className="eyebrow">Área do beneficiário · Demonstração</p>
       <h1 id="invitation-title" ref={heading} tabIndex={-1}>{title}</h1>
@@ -229,19 +260,36 @@ export default function InvitationPortal() {
         <div className="actions"><button className="button primary" type="button" disabled={busy || !identityReady} onClick={openInvitation}>{busy ? 'Validando credencial e abrindo…' : 'Confirmar identidade e abrir convite'}</button></div>
       </>}
       {stage === 'unavailable' && <>
-        <p className="lead">Este link privado não está disponível no momento. Ele pode estar incompleto, expirado ou já ter sido utilizado em outro navegador.</p>
+        <p className="lead">
+          Na vida real, o beneficiário acessa esta tela clicando em um <strong>link privado de uso único</strong> enviado sem revelar valores. Como você entrou direto pela Visão Beneficiário, pode simular a chegada desse aviso agora em 1 clique.
+        </p>
+        <div className="notice info-notice" style={{ marginTop: '1rem' }}>
+          <p className="eyebrow">Demonstração direta · Experiência de Pedro Almeida</p>
+          <p className="small" style={{ marginTop: '0.25rem' }}>
+            Gera um caso sintético isolado no seu navegador e entrega a caixa de entrada sigilosa de Pedro imediatamente, sem precisar passar antes pela visão do Titular.
+          </p>
+          <ErrorNotice error={error} />
+          <div className="actions" style={{ marginTop: '0.7rem' }}>
+            <button
+              type="button"
+              className="button primary"
+              disabled={busy}
+              onClick={launchDemoInvitationForPedro}
+            >
+              {busy ? 'Gerando convite sigiloso…' : 'Simular recebimento do convite privado de Pedro →'}
+            </button>
+            <button className="button secondary" type="button" disabled={busy} onClick={refreshStatus}>
+              Tentar retomar sessão ativa
+            </button>
+          </div>
+        </div>
         <div className="subpanel" style={{ marginTop: '1rem' }}>
-          <p className="eyebrow">Como recuperar seu acesso com segurança</p>
+          <p className="eyebrow">Já recebeu um link que expirou ou foi usado?</p>
           <ul className="alert-list">
-            <li><strong>Se você já abriu o convite neste navegador:</strong> clique em <em>Tentar retomar acesso</em> abaixo para verificar sua sessão ativa.</li>
-            <li><strong>Se o link expirou ou foi aberto em outro dispositivo:</strong> solicite ao titular ou à instituição a <strong>reemissão de um novo convite privado</strong> (o link anterior é revogado automaticamente).</li>
+            <li><strong>Se você já abriu o convite neste navegador:</strong> clique em <em>Tentar retomar sessão ativa</em> acima.</li>
+            <li><strong>Se o link expirou ou foi aberto em outro dispositivo:</strong> solicite ao titular a reemissão de um novo convite privado em <Link href="/plano">Plano &amp; Evento</Link> (o anterior é revogado automaticamente).</li>
             <li><strong>Privacidade preservada:</strong> nenhuma informação patrimonial ou vínculo familiar foi exibida.</li>
           </ul>
-          <div className="actions" style={{ marginTop: '0.75rem' }}>
-            <button className="button primary" type="button" onClick={refreshStatus}>Tentar retomar acesso</button>
-            <Link className="button secondary" href="/plano">Área do titular (reemitir convite demo)</Link>
-            <Link className="button secondary" href="/">Voltar ao início</Link>
-          </div>
         </div>
       </>}
       {stage === 'pending' && <>

@@ -251,8 +251,10 @@ export default function AnalystWorkspace() {
 
   return (
     <main className={`site-width workspace ${styles.console}`} id="conteudo" tabIndex={-1}>
-      <div className="workspace-top">
-        <Link className="back" href="/">← Entrada da demonstração</Link>
+      <div className="context-strip">
+        <span>
+          <strong>Visão Empresa &amp; Tecnologia · Fila de Casos:</strong> analise documentos PT-BR/EN lado a lado, compare regras A/B/C, gerencie menores/contestações e avance janelas auditadas.
+        </span>
         <div className="analyst-session-bar">
           <span className="profile">
             <span aria-hidden="true">{profile.actor_name.slice(0, 2).toUpperCase()}</span>

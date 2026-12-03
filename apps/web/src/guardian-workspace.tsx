@@ -221,8 +221,10 @@ export default function GuardianWorkspace() {
 
   return (
     <main className="site-width workspace" id="conteudo" tabIndex={-1}>
-      <div className="workspace-top">
-        <Link className="back" href="/">← Entrada da demonstração</Link>
+      <div className="context-strip">
+        <span>
+          <strong>Visão Beneficiário &amp; Família · Portal do Guardião (2/3):</strong> pessoas de confiança confirmam o fato sem nunca ver valores patrimoniais — ou suspendem o caso se houver suspeita.
+        </span>
         <div className="analyst-session-bar">
           <span className="profile">
             <span aria-hidden="true">{profile.display_name.slice(0, 2).toUpperCase()}</span>
