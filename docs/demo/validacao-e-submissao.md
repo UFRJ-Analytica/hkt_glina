@@ -24,7 +24,7 @@ Este documento consolida as evidências automatizadas e de produção na AWS par
 
 ## 2. Ambiente público e CI/CD
 
-- **URL pública HTTPS:** `https://100.53.14.13.sslip.io` (AWS EC2 `us-east-1`, Docker Compose + PostgreSQL 16 + Caddy Let's Encrypt).
+- **URL pública HTTPS:** `https://d9ad1xtesengw.cloudfront.net` (AWS EC2 `us-east-1`, Docker Compose + PostgreSQL 16 + Caddy Let's Encrypt).
 - **CI (`.github/workflows/ci.yml`):** executa `ruff`, `mypy`, Alembic (`0001`→`0010`), toda a suíte `pytest` contra PostgreSQL 16 real, verificação anti-Sharp/LGPL, testes unitários frontend (`27` testes), `tsc --noEmit`, `next build` e build das imagens Docker.
 - **CD (`.github/workflows/deploy-ec2.yml`):** deploy automático via GitHub OIDC + AWS SSM na EC2 após CI verde na `main`, com health check `/healthz`.
 
@@ -32,7 +32,7 @@ Este documento consolida as evidências automatizadas e de produção na AWS par
 
 ## 3. Ações humanas pendentes antes do envio oficial (prazo: 04/12/2026 às 23h59)
 
-- [ ] **1. Gravação do vídeo (até 3 min) + slides:** demonstrar ao vivo em `https://100.53.14.13.sslip.io` (Cofre Multi-Ativo + Testnet, País C + Mercado 09, e jornada A/B com privacidade e quórum).
+- [ ] **1. Gravação do vídeo (até 3 min) + slides:** demonstrar ao vivo em `https://d9ad1xtesengw.cloudfront.net` (Cofre Multi-Ativo + Testnet, País C + Mercado 09, e jornada A/B com privacidade e quórum).
 - [ ] **2. Revisão final da equipe:** confirmar que não há credenciais/segredos no histórico e que a licença [LICENSE](../../LICENSE) (MIT) está aprovada por todos.
 - [ ] **3. Aceite individual dos termos do Edital (item 13):** cada integrante deve aceitar individualmente na plataforma oficial.
-- [ ] **4. Envio oficial na plataforma:** submeter URL do repositório público (`https://github.com/UFRJ-Analytica/hkt_glina`), URL da demo (`https://100.53.14.13.sslip.io`), vídeo e referência à declaração de IA (`docs/demo/licencas-e-ia.md`).
+- [ ] **4. Envio oficial na plataforma:** submeter URL do repositório público (`https://github.com/UFRJ-Analytica/hkt_glina`), URL da demo (`https://d9ad1xtesengw.cloudfront.net`), vídeo e referência à declaração de IA (`docs/demo/licencas-e-ia.md`).

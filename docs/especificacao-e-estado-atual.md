@@ -1,7 +1,7 @@
 # Continuum Succession — Especificação Funcional, Arquitetura e Estado Atual do Projeto
 
 > **Última atualização:** 02/12/2026 · **Branch `main`:** commit `79db1d8`  
-> **Demo ao vivo (AWS · HTTPS · sem login):** **https://100.53.14.13.sslip.io**  
+> **Demo ao vivo (AWS · HTTPS · sem login):** **https://d9ad1xtesengw.cloudfront.net**  
 > **Repositório público:** **https://github.com/UFRJ-Analytica/hkt_glina**  
 > **Prazo final de submissão (Hacklab Glina 2026):** **04/12/2026 às 23h59 (BRT)**
 
@@ -49,7 +49,7 @@ Uma **infraestrutura institucional de continuidade patrimonial** composta por 4 
 
 ## 3. Estado Atual da Implementação (Tudo no Ar na AWS)
 
-O produto está **estável, testado e em produção** em **https://100.53.14.13.sslip.io** (AWS EC2 `us-east-1`, Docker Compose + PostgreSQL 16 + Caddy Let's Encrypt HTTPS, deploy automático via GitHub Actions OIDC + AWS SSM sempre que a CI passa na `main`).
+O produto está **estável, testado e em produção** em **https://d9ad1xtesengw.cloudfront.net** (AWS EC2 `us-east-1`, Docker Compose + PostgreSQL 16 + Caddy Let's Encrypt HTTPS, deploy automático via GitHub Actions OIDC + AWS SSM sempre que a CI passa na `main`).
 
 ### Mapa das 9 rotas em produção
 
@@ -75,7 +75,7 @@ O produto está **estável, testado e em produção** em **https://100.53.14.13.
   - Frontend unit tests: **29/29 passando** · `tsc --noEmit` · `next build` (11/11 rotas) · verificação anti-Sharp/LGPL · build das imagens Docker.
 
 ### Como qualquer pessoa da equipe testa tudo em 5 minutos
-1. Abra **https://100.53.14.13.sslip.io/evidencias** e clique em **"Executar todas as 5 provas ao vivo →"** (comprova API, DB, Solidity e bloqueios em 5 segundos).
+1. Abra **https://d9ad1xtesengw.cloudfront.net/evidencias** e clique em **"Executar todas as 5 provas ao vivo →"** (comprova API, DB, Solidity e bloqueios em 5 segundos).
 2. Abra **/cofre** → clique em **`+ Adicionar herdeiro menor`** (veja a trava `CC art. 1.690` + estimativa ITCMD) → teste **`! Testar bloqueio da legítima`** → na aba **3. Testnet**, verifique as provas Merkle e simule `executeSuccession()`.
 3. Abra **/plano** (clique em **`Reiniciar minha demo`** se quiser começar limpo) → comunique o evento → abra o link de Pedro em nova aba (`/convite`) → complete as **3 etapas de identidade** → veja a tela de espera empática.
 4. Abra **/analista** (Clara) → aceite os 3 documentos PT-BR/EN → abra **/guardiao** e confirme com **A1** (tente A1 2ª credencial para ver o bloqueio `409`) e **A2** → volte ao **/analista**, clique em **`Avançar janela de contestação (Simulação Demo)`** (caso vai para `AUTHORIZED`) → compare com a **Família B (menor Clara)**.
@@ -97,7 +97,7 @@ O produto técnico está muito forte. Agora precisamos alinhar **5 decisões rá
    - O arquivo `CONTINUUM_PRODUCT_GRILL.md` está local (não commitado). Manter fora do repositório público.
    - Revisar se `CONTINUUM_SPEC.md`, `06-guia.md` e `docs/ux/medio-delivery-draft.md` (documentos da fase inicial) devem receber um aviso de "histórico" no topo para não confundir avaliadores com o estado atual.
 4. **Teste de usabilidade com 1 ou 2 pessoas de fora do código (02/12 ou 03/12):**
-   - Pedir para alguém navegar em `https://100.53.14.13.sslip.io` sem explicação prévia para confirmar que nada confunde nem quebra no celular (`/convite` e `/guardiao`).
+   - Pedir para alguém navegar em `https://d9ad1xtesengw.cloudfront.net` sem explicação prévia para confirmar que nada confunde nem quebra no celular (`/convite` e `/guardiao`).
 5. **Congelar novas features até 03/12 à tarde:**
    - A partir de amanhã, só entrar correção de bug real ou ajuste de texto/pitch — zero risco de regressão perto do prazo.
 
@@ -107,7 +107,7 @@ O produto técnico está muito forte. Agora precisamos alinhar **5 decisões rá
 
 ### Obrigatório / Eliminatório (Edital item 9.2-A e item 13)
 - [x] Repositório público no GitHub com licença permissiva (`MIT` em [`LICENSE`](../LICENSE)) e zero copyleft
-- [x] Demo pública funcionando sem instalação, sem login manual e com dados 100% sintéticos (`https://100.53.14.13.sslip.io`)
+- [x] Demo pública funcionando sem instalação, sem login manual e com dados 100% sintéticos (`https://d9ad1xtesengw.cloudfront.net`)
 - [x] Documento curto *"o que o sistema resolve e o que continua dependendo da lei"* ([`docs/demo/limites-tecnologia-e-lei.md`](demo/limites-tecnologia-e-lei.md))
 - [x] Declaração de licenças de terceiros e uso de IA ([`docs/demo/licencas-e-ia.md`](demo/licencas-e-ia.md))
 - [ ] **Atualizar roteiro e criar slides finais** (substituir o antigo `docs/demo/pitch-e-roteiro.md`)

@@ -6,11 +6,12 @@
 
 ---
 
-## Demonstração pública (AWS · HTTPS · Sem cadastro)
+## Demonstração pública (AWS CloudFront · HTTPS · Sem cadastro)
 
-- **URL pública:** **https://100.53.14.13.sslip.io**
-- **Cofre Multi-Ativo & Blockchain Testnet:** **https://100.53.14.13.sslip.io/cofre**
-- **Jurisdição C (Sem Código) & Mercado 09:** **https://100.53.14.13.sslip.io/mercado**
+- **URL pública:** **https://d9ad1xtesengw.cloudfront.net**
+- **Cofre Multi-Ativo & Blockchain Testnet:** **https://d9ad1xtesengw.cloudfront.net/cofre**
+- **Jurisdição C (Sem Código) & Mercado 09:** **https://d9ad1xtesengw.cloudfront.net/mercado**
+- **Verification Lab (Provas ao vivo):** **https://d9ad1xtesengw.cloudfront.net/evidencias**
 
 Atende integralmente ao **item 9.2-A do Edital**: funciona sem instalação, cadastro, login manual ou dados pessoais reais.
 
